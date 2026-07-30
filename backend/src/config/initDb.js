@@ -171,6 +171,64 @@ async function initializeDatabase() {
         );
       }
 
+      // Ensure leads table exists
+      const [leadsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'leads'", [process.env.DB_NAME]);
+      if (leadsCheck[0].count === 0) {
+        console.log('Migration: Creating leads table...');
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS leads (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            salutation VARCHAR(20) DEFAULT NULL,
+            full_name VARCHAR(150) NOT NULL,
+            email VARCHAR(255) DEFAULT NULL,
+            phone VARCHAR(20) NOT NULL,
+            whatsapp VARCHAR(20) NOT NULL,
+            services_needed JSON DEFAULT NULL,
+            status ENUM('captured', 'contacted', 'design_shared', 'quotation_shared', 'failed', 'closed', 'deleted') DEFAULT 'captured',
+            business_name VARCHAR(255) DEFAULT NULL,
+            business_address TEXT DEFAULT NULL,
+            social_media_links JSON DEFAULT NULL,
+            notes TEXT DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+      }
+
+      // Ensure blogs tables exist
+      const [blogsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'blogs'", [process.env.DB_NAME]);
+      if (blogsCheck[0].count === 0) {
+        console.log('Migration: Creating blogs tables...');
+        await db.query("CREATE TABLE IF NOT EXISTS blog_categories ( id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, slug VARCHAR(255) UNIQUE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP );");
+        await db.query("CREATE TABLE IF NOT EXISTS blog_tags ( id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, slug VARCHAR(255) UNIQUE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP );");
+        await db.query("CREATE TABLE IF NOT EXISTS blogs ( id INT AUTO_INCREMENT PRIMARY KEY, author_id INT NOT NULL, title VARCHAR(255) NOT NULL, slug VARCHAR(255) UNIQUE NOT NULL, content LONGTEXT, excerpt TEXT, featured_image VARCHAR(255), status ENUM('draft', 'published', 'scheduled') DEFAULT 'draft', visibility ENUM('public', 'password_protected', 'private') DEFAULT 'public', password VARCHAR(255), published_at DATETIME NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE );");
+        await db.query("CREATE TABLE IF NOT EXISTS blog_category_map ( blog_id INT NOT NULL, category_id INT NOT NULL, PRIMARY KEY (blog_id, category_id), FOREIGN KEY (blog_id) REFERENCES blogs(id) ON DELETE CASCADE, FOREIGN KEY (category_id) REFERENCES blog_categories(id) ON DELETE CASCADE );");
+        await db.query("CREATE TABLE IF NOT EXISTS blog_tag_map ( blog_id INT NOT NULL, tag_id INT NOT NULL, PRIMARY KEY (blog_id, tag_id), FOREIGN KEY (blog_id) REFERENCES blogs(id) ON DELETE CASCADE, FOREIGN KEY (tag_id) REFERENCES blog_tags(id) ON DELETE CASCADE );");
+        await db.query("CREATE TABLE IF NOT EXISTS blog_seo ( blog_id INT PRIMARY KEY, focus_keyphrase VARCHAR(255), seo_title VARCHAR(255), meta_description TEXT, og_title VARCHAR(255), og_description TEXT, og_image VARCHAR(255), twitter_title VARCHAR(255), twitter_description TEXT, twitter_image VARCHAR(255), FOREIGN KEY (blog_id) REFERENCES blogs(id) ON DELETE CASCADE );");
+      }
+
+      // Ensure new modules exist and grant permissions
+      const newModules = [
+        { key: 'leads', name: 'Leads', category: 'CRM' },
+        { key: 'blogs', name: 'Blogs', category: 'Content' }
+      ];
+      for (const mod of newModules) {
+        const [modCheck] = await db.query('SELECT id FROM modules WHERE module_key = ?', [mod.key]);
+        if (modCheck.length === 0) {
+          console.log(`Migration: Adding ${mod.name} module...`);
+          await db.query('INSERT INTO modules (module_key, module_name, category) VALUES (?, ?, ?)', [mod.key, mod.name, mod.category]);
+          
+          console.log(`Migration: Granting permissions for ${mod.name} to existing users...`);
+          const [users] = await db.query('SELECT id FROM users');
+          for (const user of users) {
+            await db.query(
+              'INSERT IGNORE INTO user_module_permissions (user_id, module_key, can_read, can_create, can_update, can_delete) VALUES (?, ?, 1, 1, 1, 1)',
+              [user.id, mod.key]
+            );
+          }
+        }
+      }
+
       return;
     }
 
