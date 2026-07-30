@@ -73,6 +73,15 @@ body {
   background: var(--primary-color);
 }
 
+/* ReactQuill Editor Fixes */
+.ql-container {
+  height: 400px !important;
+  overflow-y: auto;
+}
+.ql-editor {
+  min-height: 100%;
+}
+
 /* Layout Wrapper */
 .admin-layout {
   display: flex;
@@ -1356,4 +1365,38 @@ button, .btn {
 @keyframes scaleTick {
   0%, 100% { transform: none; }
   50% { transform: scale3d(1.1, 1.1, 1); }
+}
+
+/* React Quill WordPress Classic Editor UI Styling */
+.ql-container.ql-snow {
+  border: none !important;
+  font-family: inherit !important;
+  font-size: 15px !important;
+}
+.ql-toolbar.ql-snow {
+  border: none !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  padding: 12px 20px !important;
+  background-color: #fafafa;
+}
+.ql-editor {
+  min-height: 400px !important;
+  line-height: 1.8 !important;
+  color: #222 !important;
+  padding: 24px 32px !important;
+}
+.ql-editor p {
+  margin-bottom: 1.2em !important;
+}
+.ql-editor li {
+  margin-bottom: 0.5em !important;
+}
+.ql-editor h1, .ql-editor h2, .ql-editor h3, .ql-editor h4, .ql-editor h5, .ql-editor h6 {
+  margin-top: 1.5em !important;
+  margin-bottom: 0.5em !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+}
+.ql-editor > *:first-child {
+  margin-top: 0 !important;
 }

@@ -8,6 +8,7 @@ export default function Sidebar({ isOpen, toggleSidebar, permissions = {}, setti
   const pathname = usePathname();
   const menuRef = useRef(null);
   const [seoMenuOpen, setSeoMenuOpen] = useState(false);
+  const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
 
   // Initialize and auto-open submenus based on pathname
   useEffect(() => {
@@ -19,12 +20,27 @@ export default function Sidebar({ isOpen, toggleSidebar, permissions = {}, setti
         setSeoMenuOpen(true);
       }
     }
+
+    if (pathname === "/leads/all" || pathname === "/leads/extractor") {
+      setLeadsMenuOpen(true);
+    } else {
+      const savedLeadsOpen = sessionStorage.getItem("sidebar-leads-open");
+      if (savedLeadsOpen === "true") {
+        setLeadsMenuOpen(true);
+      }
+    }
   }, [pathname]);
 
   const toggleSeoMenu = () => {
     const newState = !seoMenuOpen;
     setSeoMenuOpen(newState);
     sessionStorage.setItem("sidebar-seo-open", newState ? "true" : "false");
+  };
+
+  const toggleLeadsMenu = () => {
+    const newState = !leadsMenuOpen;
+    setLeadsMenuOpen(newState);
+    sessionStorage.setItem("sidebar-leads-open", newState ? "true" : "false");
   };
 
   // Restore scroll position on mount
@@ -48,6 +64,7 @@ export default function Sidebar({ isOpen, toggleSidebar, permissions = {}, setti
   };
 
   const isSeoActive = pathname.startsWith("/seo");
+  const isLeadsActive = pathname === "/leads/all" || pathname === "/leads/extractor";
 
   // Determine section headers visibility
   const hasContentAccess = permissions.services?.read || permissions.case_studies?.read || permissions.products?.read || permissions.blogs?.read || permissions.seo?.read;
@@ -308,14 +325,32 @@ export default function Sidebar({ isOpen, toggleSidebar, permissions = {}, setti
 
               {permissions.leads_extractor?.read && (
                 <li>
-                  <Link href="/leads/extractor" className={`menu-item-link ${pathname === "/leads/extractor" ? "active" : ""}`} onClick={() => { if (isOpen) toggleSidebar(); }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                      <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                      <line x1="12" y1="22.08" x2="12" y2="12" />
+                  <button className={`menu-item-link submenu-parent ${isLeadsActive ? "active" : ""}`} onClick={toggleLeadsMenu}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                        <line x1="12" y1="22.08" x2="12" y2="12" />
+                      </svg>
+                      <span>Leads</span>
+                    </div>
+                    <svg className={`submenu-toggle-icon ${leadsMenuOpen ? "open" : ""}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <polyline points="6 9 12 15 18 9" />
                     </svg>
-                    <span>Leads Extractor</span>
-                  </Link>
+                  </button>
+
+                  <ul className={`sidebar-submenu ${leadsMenuOpen ? "open" : ""}`}>
+                    <li>
+                      <Link href="/leads/all" className={`submenu-item-link ${pathname === "/leads/all" ? "active" : ""}`} onClick={() => { if (isOpen) toggleSidebar(); }}>
+                        <span>All Leads</span>
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/leads/extractor" className={`submenu-item-link ${pathname === "/leads/extractor" ? "active" : ""}`} onClick={() => { if (isOpen) toggleSidebar(); }}>
+                        <span>Extract Leads</span>
+                      </Link>
+                    </li>
+                  </ul>
                 </li>
               )}
 

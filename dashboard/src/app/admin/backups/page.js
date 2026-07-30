@@ -178,11 +178,12 @@ export default function DatabaseBackupsPage() {
       const data = await res.json();
       if (data.success) {
         fetchSchedules();
+        setError("");
       } else {
-        alert(data.message || "Failed to update schedule status.");
+        setError(data.message || "Failed to update schedule status.");
       }
     } catch (err) {
-      alert("Network error.");
+      setError("Network error.");
     }
   };
 
@@ -197,11 +198,12 @@ export default function DatabaseBackupsPage() {
       const data = await res.json();
       if (data.success) {
         fetchSchedules();
+        setError("");
       } else {
-        alert(data.message || "Failed to delete schedule.");
+        setError(data.message || "Failed to delete schedule.");
       }
     } catch (err) {
-      alert("Network error.");
+      setError("Network error.");
     }
   };
 
@@ -315,11 +317,12 @@ export default function DatabaseBackupsPage() {
       if (data.success) {
         setSelectedBackups([]);
         fetchBackups();
+        setError("");
       } else {
-        alert(data.message || "Failed to delete backups.");
+        setError(data.message || "Failed to delete backups.");
       }
     } catch (err) {
-      alert("Network error deleting backups.");
+      setError("Network error deleting backups.");
     } finally {
       setBulkDeleteLoading(false);
     }

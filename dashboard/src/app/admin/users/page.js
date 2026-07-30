@@ -60,7 +60,7 @@ export default function UserManagementPage() {
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-
+  const [deleteError, setDeleteError] = useState("");
   const [availableModules, setAvailableModules] = useState([]);
 
   // Local CRUD Permission status for the Users Module
@@ -73,7 +73,7 @@ export default function UserManagementPage() {
 
   const triggerActionCheck = (actionType) => {
     if (!crudPermissions[actionType]) {
-      alert(`Access Denied: You do not have permission to ${actionType.toUpperCase()} entries in the Users module.`);
+      setError(`Access Denied: You do not have permission to ${actionType.toUpperCase()} entries in the Users module.`);
       return false;
     }
     return true;
@@ -366,11 +366,12 @@ export default function UserManagementPage() {
       if (res.ok && data.success) {
         fetchUsers();
         setDeleteTarget(null);
+        setDeleteError("");
       } else {
-        alert(data.message || "Failed to delete user.");
+        setDeleteError(data.message || "Failed to delete user.");
       }
     } catch {
-      alert("Unable to connect to backend server.");
+      setDeleteError("Unable to connect to backend server.");
     } finally {
       setDeleteLoading(false);
     }
@@ -533,7 +534,7 @@ export default function UserManagementPage() {
                   <th style={{ cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('role')}>Role {renderSortIndicator('role')}</th>
                   <th style={{ cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('status')}>Status {renderSortIndicator('status')}</th>
                   <th style={{ cursor: "pointer", userSelect: "none" }} onClick={() => handleSort('joined_on')}>Joined On {renderSortIndicator('joined_on')}</th>
-                  {(crudPermissions.update || crudPermissions.delete) && <th className="sticky-col-right" style={{ textAlign: "right" }}>Actions</th>}
+                  {(crudPermissions.read || crudPermissions.update || crudPermissions.delete) && <th className="sticky-col-right" style={{ textAlign: "right" }}>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -620,22 +621,29 @@ export default function UserManagementPage() {
                     </td>
 
                     {/* Actions */}
-                    {(crudPermissions.update || crudPermissions.delete) && (
+                    {(crudPermissions.read || crudPermissions.update || crudPermissions.delete) && (
                       <td className="sticky-col-right" style={{ textAlign: "right" }}>
-                        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                        <div style={{ display: "flex", gap: "6px", justifyContent: "flex-end" }}>
+                        {crudPermissions.read && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => openEditModal(user, true)}
+                            style={{ padding: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center" }}
+                            title="View User"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                          </button>
+                        )}
                         {crudPermissions.update && (
                           <button
                             type="button"
                             className="btn btn-secondary"
-                            onClick={() => openEditModal(user)}
-                            style={{ padding: "6px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "5px" }}
+                            onClick={() => openEditModal(user, false)}
+                            style={{ padding: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center" }}
                             title="Edit User"
                           >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                            </svg>
-                            Edit
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
                           </button>
                         )}
                         {crudPermissions.delete && (
@@ -643,26 +651,22 @@ export default function UserManagementPage() {
                             type="button"
                             onClick={() => setDeleteTarget(user)}
                             style={{
-                              padding: "6px 12px",
-                              fontSize: "12px",
+                              padding: "6px",
+                              width: "28px", 
+                              height: "28px",
                               display: "flex",
                               alignItems: "center",
-                              gap: "5px",
+                              justifyContent: "center",
                               backgroundColor: "var(--danger-light)",
                               color: "var(--danger-color)",
                               border: "1px solid var(--border-color)",
                               borderRadius: "6px",
                               cursor: "pointer",
-                              fontWeight: "600",
                               transition: "var(--transition)"
                             }}
                             title="Delete User"
                           >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                            </svg>
-                            Delete
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
                           </button>
                         )}
                       </div>
@@ -1030,11 +1034,16 @@ export default function UserManagementPage() {
               </svg>
             </div>
             <h3 style={{ margin: "0 0 8px 0", fontSize: "17px", fontWeight: "700" }}>Delete User?</h3>
-            <p style={{ margin: "0 0 24px 0", fontSize: "13px", color: "var(--text-muted)", lineHeight: "1.6" }}>
-              This will permanently delete <strong>{deleteTarget.first_name} {deleteTarget.last_name}</strong> (@{deleteTarget.username}) and all their permission records. This action cannot be undone.
+            <p style={{ margin: "0 0 24px 0", fontSize: "14px", color: "var(--text-muted)" }}>
+              Are you sure you want to delete <strong>{deleteTarget.firstName} {deleteTarget.lastName}</strong>? This action cannot be undone.
             </p>
-            <div style={{ display: "flex", gap: "12px" }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setDeleteTarget(null)} style={{ flex: 1, padding: "12px" }} disabled={deleteLoading}>
+            {deleteError && (
+              <div style={{ padding: "12px", backgroundColor: "var(--danger-light)", color: "var(--danger-color)", borderRadius: "8px", marginBottom: "20px", fontSize: "13px", fontWeight: "600", textAlign: "left" }}>
+                {deleteError}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
+              <button type="button" className="btn btn-secondary" onClick={() => { setDeleteTarget(null); setDeleteError(""); }} style={{ flex: 1, padding: "12px" }} disabled={deleteLoading}>
                 Cancel
               </button>
               <button

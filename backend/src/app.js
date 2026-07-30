@@ -80,6 +80,9 @@ const vaultRoutes = require('./routes/vault');
 const backupsRoutes = require('./routes/backups');
 const healthRoutes = require('./routes/health');
 const settingsRoutes = require('./routes/settings');
+const blogTaxonomiesRoutes = require('./routes/blogTaxonomies');
+const blogsRoutes = require('./routes/blogs');
+const leadsRoutes = require('./routes/leads');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
@@ -89,6 +92,9 @@ app.use('/api/vault', vaultRoutes);
 app.use('/api/backups', backupsRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/blog-taxonomies', blogTaxonomiesRoutes);
+app.use('/api/blogs', blogsRoutes);
+app.use('/api/leads', leadsRoutes);
 
 // Health Check Endpoint
 app.get('/health', (req, res) => {

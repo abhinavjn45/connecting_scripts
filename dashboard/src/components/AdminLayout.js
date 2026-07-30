@@ -158,6 +158,7 @@ export default function AdminLayout({ children, title }) {
     if (pathname.startsWith("/accounting/expenses")) return permissions.expenses?.read;
     if (pathname.startsWith("/accounting/reports")) return permissions.reports?.read;
 
+    if (pathname.startsWith("/leads/all")) return permissions.leads?.read;
     if (pathname.startsWith("/leads/contact-queries")) return permissions.contact_queries?.read;
     if (pathname.startsWith("/leads/extractor")) return permissions.leads_extractor?.read;
     if (pathname.startsWith("/leads/other-queries")) return permissions.other_queries?.read;
