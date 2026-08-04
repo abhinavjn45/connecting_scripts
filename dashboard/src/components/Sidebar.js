@@ -233,7 +233,7 @@ export default function Sidebar({ isOpen, toggleSidebar, permissions = {}, setti
 
               {permissions.clients?.read && (
                 <li>
-                  <Link href="/crm/clients" className={`menu-item-link ${pathname === "/crm/clients" ? "active" : ""}`} onClick={() => { if (isOpen) toggleSidebar(); }}>
+                  <Link href="/crm/clients" className={`menu-item-link ${pathname.startsWith("/crm/clients") ? "active" : ""}`} onClick={() => { if (isOpen) toggleSidebar(); }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                       <circle cx="9" cy="7" r="4" />

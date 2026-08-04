@@ -197,11 +197,12 @@ router.get('/', verifyToken, async (req, res) => {
     let totalCount = 0;
 
     if (userRole === 'Super Admin') {
-      // Super Admin sees everything
+      // Super Admin sees everything (excluding soft-deleted)
       const countQuery = `
         SELECT COUNT(*) as count 
         FROM vault_items v
-        WHERE v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?
+        WHERE (v.is_deleted IS NULL OR v.is_deleted = 0)
+          AND (v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?)
       `;
       const [countRows] = await db.query(countQuery, [searchStr, searchStr, searchStr]);
       totalCount = countRows[0].count;
@@ -210,7 +211,8 @@ router.get('/', verifyToken, async (req, res) => {
         SELECT v.id, v.title, v.url, v.username, v.auth_type, v.oauth_provider, v.notes, v.created_at, v.added_by, u.first_name, u.last_name
         FROM vault_items v
         LEFT JOIN users u ON v.added_by = u.id
-        WHERE v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?
+        WHERE (v.is_deleted IS NULL OR v.is_deleted = 0)
+          AND (v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?)
         ORDER BY ${sortColumn} ${orderDirection}
         LIMIT ? OFFSET ?
       `;
@@ -222,7 +224,8 @@ router.get('/', verifyToken, async (req, res) => {
         SELECT COUNT(DISTINCT v.id) as count 
         FROM vault_items v
         LEFT JOIN vault_item_access a ON v.id = a.item_id
-        WHERE (v.added_by = ? OR a.user_id = ?) 
+        WHERE (v.is_deleted IS NULL OR v.is_deleted = 0)
+          AND (v.added_by = ? OR a.user_id = ?) 
           AND (v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?)
       `;
       const [countRows] = await db.query(countQuery, [userId, userId, searchStr, searchStr, searchStr]);
@@ -233,7 +236,8 @@ router.get('/', verifyToken, async (req, res) => {
         FROM vault_items v
         LEFT JOIN users u ON v.added_by = u.id
         LEFT JOIN vault_item_access a ON v.id = a.item_id
-        WHERE (v.added_by = ? OR a.user_id = ?) 
+        WHERE (v.is_deleted IS NULL OR v.is_deleted = 0)
+          AND (v.added_by = ? OR a.user_id = ?) 
           AND (v.title LIKE ? OR v.url LIKE ? OR v.username LIKE ?)
         ORDER BY ${sortColumn} ${orderDirection}
         LIMIT ? OFFSET ?
@@ -568,7 +572,7 @@ router.put('/:id', verifyToken, [
 });
 
 // ---------------------------------------------------------
-// Route: DELETE /api/vault/:id
+// Route: DELETE /api/vault/:id — Soft delete
 // ---------------------------------------------------------
 router.delete('/:id', verifyToken, async (req, res) => {
   const userId = req.user.userId;
@@ -583,18 +587,56 @@ router.delete('/:id', verifyToken, async (req, res) => {
 
     // Verify ownership/access if not Super Admin
     if (userRole !== 'Super Admin') {
-      const [ownership] = await db.query(`SELECT 1 FROM vault_items WHERE id = ? AND added_by = ?`, [itemId, userId]);
+      const [ownership] = await db.query(
+        `SELECT 1 FROM vault_items WHERE id = ? AND added_by = ? AND (is_deleted IS NULL OR is_deleted = 0)`,
+        [itemId, userId]
+      );
       if (ownership.length === 0) {
         return res.status(403).json({ success: false, message: 'You can only delete items you created.' });
       }
     }
 
-    await db.query(`DELETE FROM vault_items WHERE id = ?`, [itemId]);
+    // Soft-delete
+    const [result] = await db.query(
+      `UPDATE vault_items SET is_deleted = 1 WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)`,
+      [itemId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Vault item not found.' });
+    }
     
     return res.json({ success: true, message: 'Vault item deleted successfully.' });
   } catch (error) {
-    console.error('Error deleting vault item:', error);
+    console.error(`[vault:DELETE] ${error.message}`);
     return res.status(500).json({ success: false, message: 'Failed to delete vault item.' });
+  }
+});
+
+// ---------------------------------------------------------
+// Route: POST /api/vault/restore/:id — Restore soft-deleted vault item
+// ---------------------------------------------------------
+router.post('/restore/:id', verifyToken, async (req, res) => {
+  const userId = req.user.userId;
+  const userRole = req.user.role;
+  const itemId = req.params.id;
+
+  try {
+    const hasUpdate = await checkModulePermission(userId, 'update');
+    if (!hasUpdate && userRole !== 'Super Admin') {
+      return res.status(403).json({ success: false, message: 'You do not have permission to restore vault items.' });
+    }
+
+    const [result] = await db.query(
+      `UPDATE vault_items SET is_deleted = 0 WHERE id = ? AND is_deleted = 1`,
+      [itemId]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Vault item not found or not deleted.' });
+    }
+    return res.json({ success: true, message: 'Vault item restored successfully.' });
+  } catch (error) {
+    console.error(`[vault:RESTORE] ${error.message}`);
+    return res.status(500).json({ success: false, message: 'Failed to restore vault item.' });
   }
 });
 

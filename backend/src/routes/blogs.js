@@ -85,6 +85,9 @@ router.get('/', async (req, res) => {
       queryParams.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
+    // Always exclude soft-deleted blogs
+    whereConditions.push('(b.is_deleted IS NULL OR b.is_deleted = 0)');
+
     const whereClause = whereConditions.length > 0 ? 'WHERE ' + whereConditions.join(' AND ') : '';
 
     const [blogs] = await db.query(`
@@ -125,7 +128,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const isPublic = req.query.public === 'true';
-    let whereClause = "WHERE (b.id = ? OR b.slug = ?)";
+    let whereClause = "WHERE (b.id = ? OR b.slug = ?) AND (b.is_deleted IS NULL OR b.is_deleted = 0)";
     if (isPublic) {
       whereClause += " AND b.status = 'published' AND (b.published_at IS NULL OR b.published_at <= NOW())";
     }
@@ -309,15 +312,39 @@ router.put('/:id', verifyToken, requirePermission('blogs', 'update'), blogValida
   }
 });
 
-// DELETE /api/blogs/:id
+// DELETE /api/blogs/:id — Soft delete
 router.delete('/:id', verifyToken, requirePermission('blogs', 'delete'), async (req, res) => {
   try {
-    await db.query('DELETE FROM blogs WHERE id = ?', [req.params.id]);
+    const [result] = await db.query(
+      "UPDATE blogs SET is_deleted = 1, status = 'deleted' WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)",
+      [req.params.id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Blog not found.' });
+    }
     await auditService.logAction(req.user.userId, 'blogs', 'DELETE_BLOG', JSON.stringify({ blog_id: req.params.id }), req);
     res.json({ success: true, message: 'Blog deleted successfully.' });
   } catch (error) {
-    console.error('Error deleting blog:', error);
+    console.error(`[blogs:DELETE] ${error.message}`);
     res.status(500).json({ success: false, message: 'Failed to delete blog.' });
+  }
+});
+
+// POST /api/blogs/restore/:id — Restore a soft-deleted blog
+router.post('/restore/:id', verifyToken, requirePermission('blogs', 'update'), async (req, res) => {
+  try {
+    const [result] = await db.query(
+      "UPDATE blogs SET is_deleted = 0, status = 'draft' WHERE id = ? AND is_deleted = 1",
+      [req.params.id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Blog not found or not deleted.' });
+    }
+    await auditService.logAction(req.user.userId, 'blogs', 'RESTORE_BLOG', JSON.stringify({ blog_id: req.params.id }), req);
+    res.json({ success: true, message: 'Blog restored successfully as draft.' });
+  } catch (error) {
+    console.error(`[blogs:RESTORE] ${error.message}`);
+    res.status(500).json({ success: false, message: 'Failed to restore blog.' });
   }
 });
 

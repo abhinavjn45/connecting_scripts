@@ -207,10 +207,83 @@ async function initializeDatabase() {
         await db.query("CREATE TABLE IF NOT EXISTS blog_seo ( blog_id INT PRIMARY KEY, focus_keyphrase VARCHAR(255), seo_title VARCHAR(255), meta_description TEXT, og_title VARCHAR(255), og_description TEXT, og_image VARCHAR(255), twitter_title VARCHAR(255), twitter_description TEXT, twitter_image VARCHAR(255), FOREIGN KEY (blog_id) REFERENCES blogs(id) ON DELETE CASCADE );");
       }
 
+      // Ensure clients table exists
+      const [clientsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'clients'", [process.env.DB_NAME]);
+      if (clientsCheck[0].count === 0) {
+        console.log('Migration: Creating clients table...');
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS clients (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            salutation VARCHAR(20) DEFAULT NULL,
+            full_name VARCHAR(150) NOT NULL,
+            company_name VARCHAR(255) DEFAULT NULL,
+            email VARCHAR(255) UNIQUE DEFAULT NULL,
+            phone VARCHAR(50) NOT NULL,
+            whatsapp VARCHAR(50) DEFAULT NULL,
+            address_line1 VARCHAR(255) DEFAULT NULL,
+            address_line2 VARCHAR(255) DEFAULT NULL,
+            landmark VARCHAR(255) DEFAULT NULL,
+            country VARCHAR(100) DEFAULT NULL,
+            state VARCHAR(100) DEFAULT NULL,
+            city VARCHAR(100) DEFAULT NULL,
+            pincode VARCHAR(20) DEFAULT NULL,
+            services_provided JSON DEFAULT NULL,
+            status ENUM('active', 'inactive', 'deleted') DEFAULT 'active',
+            social_media_links JSON DEFAULT NULL,
+            notes TEXT DEFAULT NULL,
+            gstin VARCHAR(50) DEFAULT NULL,
+            industry VARCHAR(100) DEFAULT NULL,
+            lead_source VARCHAR(100) DEFAULT NULL,
+            secondary_contact JSON DEFAULT NULL,
+            onboarding_date DATE DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+      }
+
+      // ===== AUDIT TRAIL + SOFT-DELETE MIGRATIONS =====
+
+      // leads: is_deleted
+      const [leadsIsDeletedCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'leads' AND column_name = 'is_deleted'`, [process.env.DB_NAME]);
+      if (leadsIsDeletedCheck.length === 0) {
+        await db.query('ALTER TABLE leads ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0');
+        console.log('Migration: Added is_deleted to leads table.');
+      }
+      const [leadsCreatedByCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'leads' AND column_name = 'created_by'`, [process.env.DB_NAME]);
+      if (leadsCreatedByCheck.length === 0) {
+        await db.query('ALTER TABLE leads ADD COLUMN created_by INT NULL DEFAULT NULL');
+        console.log('Migration: Added created_by to leads table.');
+      }
+      const [leadsUpdatedByCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'leads' AND column_name = 'updated_by'`, [process.env.DB_NAME]);
+      if (leadsUpdatedByCheck.length === 0) {
+        await db.query('ALTER TABLE leads ADD COLUMN updated_by INT NULL DEFAULT NULL');
+        console.log('Migration: Added updated_by to leads table.');
+      }
+
+      // clients: is_deleted
+      const [clientsIsDeletedCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'clients' AND column_name = 'is_deleted'`, [process.env.DB_NAME]);
+      if (clientsIsDeletedCheck.length === 0) {
+        await db.query('ALTER TABLE clients ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0');
+        console.log('Migration: Added is_deleted to clients table.');
+      }
+      const [clientsCreatedByCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'clients' AND column_name = 'created_by'`, [process.env.DB_NAME]);
+      if (clientsCreatedByCheck.length === 0) {
+        await db.query('ALTER TABLE clients ADD COLUMN created_by INT NULL DEFAULT NULL');
+        console.log('Migration: Added created_by to clients table.');
+      }
+      const [clientsUpdatedByCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'clients' AND column_name = 'updated_by'`, [process.env.DB_NAME]);
+      if (clientsUpdatedByCheck.length === 0) {
+        await db.query('ALTER TABLE clients ADD COLUMN updated_by INT NULL DEFAULT NULL');
+        console.log('Migration: Added updated_by to clients table.');
+      }
+
       // Ensure new modules exist and grant permissions
+
       const newModules = [
         { key: 'leads', name: 'Leads', category: 'CRM' },
-        { key: 'blogs', name: 'Blogs', category: 'Content' }
+        { key: 'blogs', name: 'Blogs', category: 'Content' },
+        { key: 'clients', name: 'Clients', category: 'CRM' }
       ];
       for (const mod of newModules) {
         const [modCheck] = await db.query('SELECT id FROM modules WHERE module_key = ?', [mod.key]);
@@ -227,6 +300,29 @@ async function initializeDatabase() {
             );
           }
         }
+      }
+
+      // ===== SOFT-DELETE MIGRATIONS FOR USERS, BLOGS, VAULT =====
+
+      // users: is_deleted
+      const [usersIsDeletedCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'users' AND column_name = 'is_deleted'`, [process.env.DB_NAME]);
+      if (usersIsDeletedCheck.length === 0) {
+        await db.query('ALTER TABLE users ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0');
+        console.log('Migration: Added is_deleted to users table.');
+      }
+
+      // blogs: is_deleted
+      const [blogsIsDeletedCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'blogs' AND column_name = 'is_deleted'`, [process.env.DB_NAME]);
+      if (blogsIsDeletedCheck.length === 0) {
+        await db.query('ALTER TABLE blogs ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0');
+        console.log('Migration: Added is_deleted to blogs table.');
+      }
+
+      // vault_items: is_deleted
+      const [vaultIsDeletedCheck] = await db.query(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'vault_items' AND column_name = 'is_deleted'`, [process.env.DB_NAME]);
+      if (vaultIsDeletedCheck.length === 0) {
+        await db.query('ALTER TABLE vault_items ADD COLUMN is_deleted TINYINT(1) NOT NULL DEFAULT 0');
+        console.log('Migration: Added is_deleted to vault_items table.');
       }
 
       return;

@@ -16,7 +16,7 @@ router.get('/', verifyToken, requirePermission('users', 'read'), async (req, res
 
     const { search, role, status, sortBy, sortOrder } = req.query;
     
-    let whereClause = 'WHERE 1=1';
+    let whereClause = 'WHERE (is_deleted IS NULL OR is_deleted = 0)';
     let queryParams = [];
 
     if (search) {
@@ -89,7 +89,7 @@ router.get('/:id', verifyToken, requirePermission('users', 'read'), async (req, 
         company_email, personal_email, phone_number,
         bio, gender, designation, role, status, profile_image,
         joining_date, added_on, two_factor_enabled
-      FROM users WHERE id = ?
+      FROM users WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)
     `, [id]);
 
     if (users.length === 0) {
@@ -331,7 +331,7 @@ router.delete('/:id', verifyToken, requirePermission('users', 'delete'), async (
 
   try {
     // Privilege Escalation check: Prevent deleting Super Admins
-    const [targetUserRows] = await db.query('SELECT role FROM users WHERE id = ?', [id]);
+    const [targetUserRows] = await db.query('SELECT role, status FROM users WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)', [id]);
     if (targetUserRows.length === 0) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
@@ -339,14 +339,36 @@ router.delete('/:id', verifyToken, requirePermission('users', 'delete'), async (
       return res.status(403).json({ success: false, message: 'Super Admin accounts cannot be deleted.' });
     }
 
-    const [result] = await db.query('DELETE FROM users WHERE id = ?', [id]);
+    // Soft-delete: mark as deleted but keep all data and permissions intact
+    const [result] = await db.query(
+      "UPDATE users SET is_deleted = 1, status = 'Deleted' WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)",
+      [id]
+    );
     if (result.affectedRows === 0) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
     return res.json({ success: true, message: 'User deleted successfully.' });
   } catch (error) {
-    console.error('Error deleting user:', error);
+    console.error(`[users:DELETE] ${error.message}`);
     return res.status(500).json({ success: false, message: 'Failed to delete user.' });
+  }
+});
+
+// POST /api/users/restore/:id - Restore a soft-deleted user
+router.post('/restore/:id', verifyToken, requirePermission('users', 'update'), async (req, res) => {
+  const { id } = req.params;
+  try {
+    const [result] = await db.query(
+      "UPDATE users SET is_deleted = 0, status = 'Inactive' WHERE id = ? AND is_deleted = 1",
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'User not found or not deleted.' });
+    }
+    return res.json({ success: true, message: 'User restored successfully.' });
+  } catch (error) {
+    console.error(`[users:RESTORE] ${error.message}`);
+    return res.status(500).json({ success: false, message: 'Failed to restore user.' });
   }
 });
 

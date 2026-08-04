@@ -83,6 +83,7 @@ const settingsRoutes = require('./routes/settings');
 const blogTaxonomiesRoutes = require('./routes/blogTaxonomies');
 const blogsRoutes = require('./routes/blogs');
 const leadsRoutes = require('./routes/leads');
+const clientsRoutes = require('./routes/clients');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
@@ -95,6 +96,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/blog-taxonomies', blogTaxonomiesRoutes);
 app.use('/api/blogs', blogsRoutes);
 app.use('/api/leads', leadsRoutes);
+app.use('/api/clients', clientsRoutes);
 
 // Health Check Endpoint
 app.get('/health', (req, res) => {

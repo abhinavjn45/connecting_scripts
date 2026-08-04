@@ -63,12 +63,12 @@ export default function UserManagementPage() {
   const [deleteError, setDeleteError] = useState("");
   const [availableModules, setAvailableModules] = useState([]);
 
-  // Local CRUD Permission status for the Users Module
+  // Local CRUD Permission status for the Users Module — default false until verified from live API
   const [crudPermissions, setCrudPermissions] = useState({
-    read: true,
-    create: true,
-    update: true,
-    delete: true
+    read: false,
+    create: false,
+    update: false,
+    delete: false
   });
 
   const triggerActionCheck = (actionType) => {
@@ -142,16 +142,32 @@ export default function UserManagementPage() {
   useEffect(() => {
     fetchModules();
 
-    const loadPermissions = () => {
-      const stored = localStorage.getItem("cs_rbac_permissions");
-      if (stored) {
-        try {
+    const loadPermissions = async () => {
+      // 1. Apply cached permissions from localStorage immediately (avoids blank screen flash)
+      try {
+        const stored = localStorage.getItem("cs_rbac_permissions");
+        if (stored) {
           const perms = JSON.parse(stored);
-          if (perms.users) {
-            setCrudPermissions(perms.users);
+          if (perms.users) setCrudPermissions(perms.users);
+        }
+      } catch (e) {}
+
+      // 2. Always fetch live permissions from backend (authoritative source)
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/auth/permissions`, {
+          credentials: 'include'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.permissions?.users) {
+            setCrudPermissions(data.permissions.users);
+            const stored = localStorage.getItem("cs_rbac_permissions");
+            const allPerms = stored ? JSON.parse(stored) : {};
+            allPerms.users = data.permissions.users;
+            localStorage.setItem("cs_rbac_permissions", JSON.stringify(allPerms));
           }
-        } catch (e) {}
-      }
+        }
+      } catch (e) {}
     };
     loadPermissions();
     window.addEventListener("rbac-update", loadPermissions);

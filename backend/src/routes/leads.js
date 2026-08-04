@@ -5,15 +5,6 @@ const { validate } = require('../middleware/validator');
 const verifyToken = require('../middleware/auth');
 const { requirePermission } = require('../middleware/rbac');
 
-// Helper to safely parse JSON or return null
-const safeJSONParse = (val) => {
-  try {
-    return JSON.parse(val);
-  } catch (e) {
-    return null;
-  }
-};
-
 // GET /api/leads - List all leads with pagination, search and filtering
 router.get('/', verifyToken, requirePermission('leads', 'read'), async (req, res) => {
   try {
@@ -22,7 +13,7 @@ router.get('/', verifyToken, requirePermission('leads', 'read'), async (req, res
     const offset = (page - 1) * limit;
     const { search, status, sortBy, sortOrder } = req.query;
     
-    let whereClause = 'WHERE 1=1';
+    let whereClause = 'WHERE (is_deleted IS NULL OR is_deleted = 0)';
     let queryParams = [];
 
     if (search) {
@@ -55,12 +46,12 @@ router.get('/', verifyToken, requirePermission('leads', 'read'), async (req, res
 
     res.json({ success: true, leads, total, page, limit });
   } catch (error) {
-    console.error('Error fetching leads:', error);
+    console.error(`[leads:GET] ${error.message}`);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 });
 
-// GET /api/leads/modules - Dummy endpoint to satisfy existing frontend logic if it queries this
+// GET /api/leads/modules - Dummy endpoint
 router.get('/modules', verifyToken, async (req, res) => {
   res.json({ success: true, modules: [] });
 });
@@ -68,11 +59,11 @@ router.get('/modules', verifyToken, async (req, res) => {
 // GET /api/leads/:id - Get a single lead
 router.get('/:id', verifyToken, requirePermission('leads', 'read'), async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT * FROM leads WHERE id = ?', [req.params.id]);
+    const [rows] = await db.query('SELECT * FROM leads WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ success: false, message: 'Lead not found' });
     res.json({ success: true, lead: rows[0] });
   } catch (error) {
-    console.error('Error fetching lead:', error);
+    console.error(`[leads:GET/:id] ${error.message}`);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 });
@@ -81,7 +72,7 @@ router.get('/:id', verifyToken, requirePermission('leads', 'read'), async (req, 
 router.post('/', verifyToken, requirePermission('leads', 'create'), [
   body('full_name').trim().notEmpty().withMessage('Full name is required'),
   body('phone').trim().notEmpty().withMessage('Phone is required'),
-  body('whatsapp').trim().notEmpty().withMessage('WhatsApp is required')
+  body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Please provide a valid email address')
 ], validate, async (req, res) => {
   try {
     const {
@@ -89,11 +80,14 @@ router.post('/', verifyToken, requirePermission('leads', 'create'), [
       status, business_name, business_address, social_media_links, notes
     } = req.body;
 
+    const created_by = req.user.userId;
+
     const query = `
       INSERT INTO leads (
         salutation, full_name, email, phone, whatsapp, services_needed,
-        status, business_name, business_address, social_media_links, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, business_name, business_address, social_media_links, notes,
+        created_by, updated_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const values = [
@@ -101,19 +95,21 @@ router.post('/', verifyToken, requirePermission('leads', 'create'), [
       full_name,
       email || null,
       phone,
-      whatsapp,
+      whatsapp || null,
       services_needed ? JSON.stringify(services_needed) : null,
       status || 'captured',
       business_name || null,
       business_address || null,
       social_media_links ? JSON.stringify(social_media_links) : null,
-      notes || null
+      notes || null,
+      created_by,
+      created_by
     ];
 
     const [result] = await db.query(query, values);
     res.status(201).json({ success: true, message: 'Lead created successfully', leadId: result.insertId });
   } catch (error) {
-    console.error('Error creating lead:', error);
+    console.error(`[leads:POST] ${error.message}`);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 });
@@ -122,7 +118,7 @@ router.post('/', verifyToken, requirePermission('leads', 'create'), [
 router.put('/:id', verifyToken, requirePermission('leads', 'update'), [
   body('full_name').trim().notEmpty().withMessage('Full name is required'),
   body('phone').trim().notEmpty().withMessage('Phone is required'),
-  body('whatsapp').trim().notEmpty().withMessage('WhatsApp is required')
+  body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Please provide a valid email address')
 ], validate, async (req, res) => {
   try {
     const {
@@ -130,11 +126,14 @@ router.put('/:id', verifyToken, requirePermission('leads', 'update'), [
       status, business_name, business_address, social_media_links, notes
     } = req.body;
 
+    const updated_by = req.user.userId;
+
     const query = `
       UPDATE leads SET 
         salutation=?, full_name=?, email=?, phone=?, whatsapp=?, services_needed=?,
-        status=?, business_name=?, business_address=?, social_media_links=?, notes=?
-      WHERE id = ?
+        status=?, business_name=?, business_address=?, social_media_links=?, notes=?,
+        updated_by=?
+      WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)
     `;
 
     const values = [
@@ -142,13 +141,14 @@ router.put('/:id', verifyToken, requirePermission('leads', 'update'), [
       full_name,
       email || null,
       phone,
-      whatsapp,
+      whatsapp || null,
       services_needed ? JSON.stringify(services_needed) : null,
       status || 'captured',
       business_name || null,
       business_address || null,
       social_media_links ? JSON.stringify(social_media_links) : null,
       notes || null,
+      updated_by,
       req.params.id
     ];
 
@@ -157,19 +157,23 @@ router.put('/:id', verifyToken, requirePermission('leads', 'update'), [
     
     res.json({ success: true, message: 'Lead updated successfully' });
   } catch (error) {
-    console.error('Error updating lead:', error);
+    console.error(`[leads:PUT] ${error.message}`);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 });
 
-// DELETE /api/leads/:id - Delete a lead
+// DELETE /api/leads/:id - Soft delete a lead (marks is_deleted=1, status='deleted')
 router.delete('/:id', verifyToken, requirePermission('leads', 'delete'), async (req, res) => {
   try {
-    const [result] = await db.query('DELETE FROM leads WHERE id = ?', [req.params.id]);
+    const updated_by = req.user.userId;
+    const [result] = await db.query(
+      'UPDATE leads SET is_deleted = 1, status = \'deleted\', updated_by = ? WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)',
+      [updated_by, req.params.id]
+    );
     if (result.affectedRows === 0) return res.status(404).json({ success: false, message: 'Lead not found' });
     res.json({ success: true, message: 'Lead deleted successfully' });
   } catch (error) {
-    console.error('Error deleting lead:', error);
+    console.error(`[leads:DELETE] ${error.message}`);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 });

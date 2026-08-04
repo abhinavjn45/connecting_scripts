@@ -6,8 +6,10 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { body } = require('express-validator');
 const { validate } = require('../middleware/validator');
+const verifyToken = require('../middleware/auth');
 const db = require('../config/db');
 const { send2FAEmail, sendForgotPasswordEmail } = require('../services/emailService');
+
 
 // --- Rate Limiters ---
 
@@ -290,6 +292,17 @@ router.get('/logout', (req, res) => {
     sameSite: process.env.NODE_ENV === 'production' || (process.env.CORS_ORIGIN && process.env.CORS_ORIGIN.startsWith('https')) ? 'none' : 'lax'
   });
   return res.json({ success: true, message: 'Logged out successfully.' });
+});
+
+// 4. GET /api/auth/permissions — Live RBAC permission fetch (replaces localStorage as source of truth)
+router.get('/permissions', verifyToken, async (req, res) => {
+  try {
+    const permissions = await getUserPermissions(req.user.userId);
+    return res.json({ success: true, permissions });
+  } catch (error) {
+    console.error(`[auth:permissions] ${error.message}`);
+    return res.status(500).json({ success: false, message: 'Failed to fetch permissions.' });
+  }
 });
 
 // ==========================================
