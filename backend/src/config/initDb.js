@@ -242,6 +242,63 @@ async function initializeDatabase() {
         `);
       }
 
+      // Ensure site_settings table exists
+      const [siteSettingsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'site_settings'", [process.env.DB_NAME]);
+      if (siteSettingsCheck[0].count === 0) {
+        console.log('Migration: Creating site_settings table...');
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS site_settings (
+            setting_key VARCHAR(100) PRIMARY KEY,
+            setting_value TEXT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+        await db.query(`INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES ('invoice_prefix', 'INV-'), ('invoice_next_number', '1001')`);
+      }
+
+      // Ensure invoices and invoice_items tables exist
+      const [invoicesCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'invoices'", [process.env.DB_NAME]);
+      if (invoicesCheck[0].count === 0) {
+        console.log('Migration: Creating invoices tables...');
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS invoices (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            client_id INT NOT NULL,
+            invoice_number VARCHAR(50) NOT NULL UNIQUE,
+            issue_date DATE NOT NULL,
+            due_date DATE NOT NULL,
+            currency VARCHAR(10) DEFAULT 'INR',
+            subtotal DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            discount_value DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            tax_total DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            grand_total DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            payment_mode VARCHAR(50) NULL,
+            status VARCHAR(50) DEFAULT 'Draft',
+            notes TEXT NULL,
+            terms_conditions TEXT NULL,
+            created_by INT NULL,
+            is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+        
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS invoice_items (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            invoice_id INT NOT NULL,
+            description TEXT NOT NULL,
+            quantity DECIMAL(10,2) NOT NULL DEFAULT 1.00,
+            rate DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            tax_percentage DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+            total_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+      }
+
       // ===== AUDIT TRAIL + SOFT-DELETE MIGRATIONS =====
 
       // leads: is_deleted

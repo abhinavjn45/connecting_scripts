@@ -132,6 +132,58 @@ CREATE TABLE IF NOT EXISTS `vault_items` (
   FOREIGN KEY (`added_by`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ==========================================
+-- SITE SETTINGS
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS `site_settings` (
+  `setting_key` VARCHAR(100) PRIMARY KEY,
+  `setting_value` TEXT NULL,
+  `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `site_settings` (`setting_key`, `setting_value`) VALUES 
+('invoice_prefix', 'INV-'),
+('invoice_next_number', '1001');
+
+-- ==========================================
+-- ACCOUNTING (INVOICES) SETUP
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS `invoices` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `client_id` INT NOT NULL,
+  `invoice_number` VARCHAR(50) NOT NULL UNIQUE,
+  `issue_date` DATE NOT NULL,
+  `due_date` DATE NOT NULL,
+  `currency` VARCHAR(10) DEFAULT 'INR',
+  `subtotal` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `discount_value` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `tax_total` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `grand_total` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `payment_mode` VARCHAR(50) NULL,
+  `status` VARCHAR(50) DEFAULT 'Draft',
+  `notes` TEXT NULL,
+  `terms_conditions` TEXT NULL,
+  `created_by` INT NULL,
+  `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (`client_id`) REFERENCES `clients`(`id`) ON DELETE RESTRICT,
+  FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `invoice_items` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `invoice_id` INT NOT NULL,
+  `description` TEXT NOT NULL,
+  `quantity` DECIMAL(10,2) NOT NULL DEFAULT 1.00,
+  `rate` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  `tax_percentage` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `total_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+  FOREIGN KEY (`invoice_id`) REFERENCES `invoices`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `vault_item_access` (
   `item_id` INT NOT NULL,
   `user_id` INT NOT NULL,
