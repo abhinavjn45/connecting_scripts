@@ -21,7 +21,15 @@ const ALLOWED_SETTINGS_KEYS = [
   'logo_main', 'logo_small', 'logo_small_dark', 'logo_light', 'logo_dark',
   'android_chrome_192x192', 'android_chrome_512x512', 'apple_touch_icon',
   'favicon_ico', 'favicon_16x16', 'favicon_32x32',
-  'social_facebook', 'social_twitter', 'social_linkedin', 'social_instagram'
+  'social_facebook', 'social_twitter', 'social_linkedin', 'social_instagram',
+  'invoice_prefix', 'invoice_next_number', 'invoice_default_currency',
+  'invoice_default_tax_rate', 'invoice_tax_label', 'invoice_default_due_days',
+  'invoice_company_name', 'invoice_address_line_1', 'invoice_address_line_2', 
+  'invoice_address_landmark', 'invoice_city', 'invoice_district', 'invoice_state', 
+  'invoice_country', 'invoice_pincode', 'invoice_default_terms',
+  'invoice_default_notes', 'invoice_logo_url', 'invoice_signature_url',
+  'invoice_bank_name', 'invoice_bank_account_number', 'invoice_bank_ifsc', 'invoice_bank_branch',
+  'invoice_email', 'invoice_phone', 'invoice_reg_institute', 'invoice_reg_label', 'invoice_reg_number'
 ];
 
 const settingsLimiter = rateLimit({

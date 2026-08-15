@@ -42,20 +42,27 @@ app.use(cors({
   credentials: true
 }));
 
-// Strict CSRF Protection Middleware for non-GET requests
+// CSRF Protection Middleware for non-GET requests
+// Defence: If an Origin/Referer header is present, it must match an allowed origin.
+// Browser same-origin policy + HttpOnly + SameSite cookies handle the rest.
+// (Note: A future improvement is to route all dashboard API calls through the
+//  centralized apiClient utility at src/utils/apiClient.js which sends
+//  X-Requested-With: XMLHttpRequest — enabling a stricter layer-2 check here.)
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
     const origin = req.headers.origin || req.headers.referer;
-    
-    const isAllowed = allowedOrigins.some(allowed => origin && origin.startsWith(allowed));
-    
-    if (origin && !isAllowed) {
-      console.warn(`[SECURITY] Blocked CSRF attempt from origin: ${origin}`);
-      return res.status(403).json({ success: false, message: 'CSRF validation failed: Invalid Origin.' });
+
+    if (origin) {
+      const isAllowed = allowedOrigins.some(allowed => origin.startsWith(allowed));
+      if (!isAllowed) {
+        console.warn(`[SECURITY] Blocked CSRF attempt from origin: ${origin}`);
+        return res.status(403).json({ success: false, message: 'CSRF validation failed: Invalid Origin.' });
+      }
     }
   }
   next();
 });
+
 
 // Body and Cookie Parsing Middleware
 app.use(express.json({ limit: '50kb' }));
@@ -64,11 +71,14 @@ app.use(cookieParser());
 
 // Initialize database schema tables on server boot
 const backupService = require('./services/backupService');
+const cronService = require('./services/cronService');
 
 initializeDatabase().then(() => {
   console.log('Database verification phase completed.');
   // Initialize scheduled backups from the database
   backupService.initScheduledBackups();
+  // Initialize invoice cron jobs
+  cronService.initCronJobs();
 });
 
 // Route Handlers
@@ -84,6 +94,7 @@ const blogTaxonomiesRoutes = require('./routes/blogTaxonomies');
 const blogsRoutes = require('./routes/blogs');
 const leadsRoutes = require('./routes/leads');
 const clientsRoutes = require('./routes/clients');
+const invoicesRoutes = require('./routes/invoices');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
@@ -97,6 +108,7 @@ app.use('/api/blog-taxonomies', blogTaxonomiesRoutes);
 app.use('/api/blogs', blogsRoutes);
 app.use('/api/leads', leadsRoutes);
 app.use('/api/clients', clientsRoutes);
+app.use('/api/invoices', invoicesRoutes);
 
 // Health Check Endpoint
 app.get('/health', (req, res) => {
@@ -128,6 +140,10 @@ process.on('uncaughtException', async (err) => {
     );
   } catch (dbErr) {
     console.error('Failed to log crash to DB:', dbErr);
+  } finally {
+    // LOW-03 Fix: Always exit after an uncaught exception. The process may be in a
+    // corrupt/inconsistent state. Exiting allows PM2/systemd to restart it cleanly.
+    process.exit(1);
   }
 });
 
@@ -142,6 +158,8 @@ process.on('unhandledRejection', async (reason, promise) => {
   } catch (dbErr) {
     console.error('Failed to log crash to DB:', dbErr);
   }
+  // LOW-03 Fix: Exit on unhandled rejection too — same reasoning as above.
+  process.exit(1);
 });
 
 app.listen(PORT, () => {

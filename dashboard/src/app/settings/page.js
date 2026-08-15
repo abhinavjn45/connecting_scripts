@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import AdminLayout from "../../components/AdminLayout";
 import Link from "next/link";
+import CurrencySelector from "../../components/CurrencySelector";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("general");
@@ -26,7 +27,35 @@ export default function SettingsPage() {
     social_facebook: "",
     social_twitter: "",
     social_linkedin: "",
-    social_instagram: ""
+    social_instagram: "",
+    invoice_prefix: "INV-",
+    invoice_next_number: "1001",
+    invoice_default_currency: "INR",
+    invoice_default_tax_rate: "0",
+    invoice_default_due_days: "15",
+    invoice_company_name: "",
+    invoice_address_line_1: "",
+    invoice_address_line_2: "",
+    invoice_address_landmark: "",
+    invoice_city: "",
+    invoice_district: "",
+    invoice_state: "",
+    invoice_country: "",
+    invoice_pincode: "",
+    invoice_email: "",
+    invoice_phone: "",
+    invoice_reg_institute: "MSME",
+    invoice_reg_label: "Udyam Registration Number",
+    invoice_reg_number: "",
+    invoice_logo_url: "",
+    invoice_signature_url: "",
+    invoice_default_notes: "",
+    invoice_default_terms: "",
+    invoice_bank_name: "",
+    invoice_bank_account_number: "",
+    invoice_bank_ifsc: "",
+    invoice_bank_branch: "",
+    invoice_tax_label: "Tax"
   });
   
   const [isLoading, setIsLoading] = useState(true);
@@ -247,7 +276,7 @@ export default function SettingsPage() {
       <div className="card" style={{ padding: "24px 30px" }}>
         {/* Custom Tabs */}
         <div style={{ display: "flex", gap: "24px", borderBottom: "1px solid var(--border-color)", marginBottom: "28px", overflowX: "auto", whiteSpace: "nowrap", paddingBottom: "2px" }}>
-          {["general", "branding", "favicons", "social"].map((tab) => (
+          {["general", "branding", "favicons", "social", "invoices"].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -264,7 +293,7 @@ export default function SettingsPage() {
                 textTransform: "capitalize"
               }}
             >
-              {tab === "general" ? "General Settings" : tab === "favicons" ? "Favicon Setup" : tab === "social" ? "Social Links" : "Branding Assets"}
+              {tab === "general" ? "General Settings" : tab === "favicons" ? "Favicon Setup" : tab === "social" ? "Social Links" : tab === "invoices" ? "Invoice Settings" : "Branding Assets"}
             </button>
           ))}
         </div>
@@ -346,6 +375,139 @@ export default function SettingsPage() {
                 <div className="form-group">
                   <label className="form-label">Instagram URL</label>
                   <input type="url" className="form-input" name="social_instagram" value={settings.social_instagram} onChange={handleChange} placeholder="https://instagram.com/..." />
+                </div>
+              </div>
+            )}
+
+            {activeTab === "invoices" && (
+              <div className="tab-content fade-in">
+                <h4 style={{ margin: "0 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>General Invoice Settings</h4>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  <div className="form-group">
+                    <label className="form-label">Invoice Prefix</label>
+                    <input type="text" className="form-input" name="invoice_prefix" value={settings.invoice_prefix} onChange={handleChange} placeholder="e.g. INV-" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Next Invoice Number</label>
+                    <input type="number" className="form-input" name="invoice_next_number" value={settings.invoice_next_number} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Default Currency</label>
+                    <CurrencySelector name="invoice_default_currency" value={settings.invoice_default_currency} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Default Tax Rate (%)</label>
+                    <input type="number" className="form-input" name="invoice_default_tax_rate" value={settings.invoice_default_tax_rate} onChange={handleChange} placeholder="e.g. 18" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Tax Label</label>
+                    <input type="text" className="form-input" name="invoice_tax_label" value={settings.invoice_tax_label} onChange={handleChange} placeholder="e.g. GST, VAT, Tax" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Default Due Days</label>
+                    <input type="number" className="form-input" name="invoice_default_due_days" value={settings.invoice_default_due_days} onChange={handleChange} placeholder="e.g. 15, 30" />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Company Name (For Invoices)</label>
+                  <input type="text" className="form-input" name="invoice_company_name" value={settings.invoice_company_name} onChange={handleChange} />
+                </div>
+                
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Company Address</h4>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  <div className="form-group">
+                    <label className="form-label">Address Line 1</label>
+                    <input type="text" className="form-input" name="invoice_address_line_1" value={settings.invoice_address_line_1} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Address Line 2</label>
+                    <input type="text" className="form-input" name="invoice_address_line_2" value={settings.invoice_address_line_2} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Landmark</label>
+                    <input type="text" className="form-input" name="invoice_address_landmark" value={settings.invoice_address_landmark} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">City</label>
+                    <input type="text" className="form-input" name="invoice_city" value={settings.invoice_city} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">District</label>
+                    <input type="text" className="form-input" name="invoice_district" value={settings.invoice_district} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">State</label>
+                    <input type="text" className="form-input" name="invoice_state" value={settings.invoice_state} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Country</label>
+                    <input type="text" className="form-input" name="invoice_country" value={settings.invoice_country} onChange={handleChange} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Pincode</label>
+                    <input type="text" className="form-input" name="invoice_pincode" value={settings.invoice_pincode} onChange={handleChange} />
+                  </div>
+                </div>
+
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Contact Details</h4>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  <div className="form-group">
+                    <label className="form-label">Invoice Email</label>
+                    <input type="email" className="form-input" name="invoice_email" value={settings.invoice_email} onChange={handleChange} placeholder="e.g. support@example.com" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Invoice Phone Number (with country code)</label>
+                    <input type="text" className="form-input" name="invoice_phone" value={settings.invoice_phone} onChange={handleChange} placeholder="e.g. +91 99999 99999" />
+                  </div>
+                </div>
+
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Company Registration</h4>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                  <div className="form-group">
+                    <label className="form-label">Registration Institute</label>
+                    <input type="text" className="form-input" name="invoice_reg_institute" value={settings.invoice_reg_institute} onChange={handleChange} placeholder="e.g. MSME" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Registration Label</label>
+                    <input type="text" className="form-input" name="invoice_reg_label" value={settings.invoice_reg_label} onChange={handleChange} placeholder="e.g. Udyam Registration Number" />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Registration Number</label>
+                    <input type="text" className="form-input" name="invoice_reg_number" value={settings.invoice_reg_number} onChange={handleChange} placeholder="e.g. UDYAM-XX-XX-XXXXXXX" />
+                  </div>
+                </div>
+
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Invoice Branding</h4>
+                {renderImageUpload("Invoice Logo", "invoice_logo_url", "Separate logo specific for invoices (optional).")}
+                {renderImageUpload("Signature Image", "invoice_signature_url", "Authorized signature image.")}
+
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Bank Details for Direct Transfers</h4>
+                <div className="form-group">
+                  <label className="form-label">Bank Name</label>
+                  <input type="text" className="form-input" name="invoice_bank_name" value={settings.invoice_bank_name} onChange={handleChange} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Bank Branch</label>
+                  <input type="text" className="form-input" name="invoice_bank_branch" value={settings.invoice_bank_branch} onChange={handleChange} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Account Number</label>
+                  <input type="text" className="form-input" name="invoice_bank_account_number" value={settings.invoice_bank_account_number} onChange={handleChange} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">IFSC / Routing Code</label>
+                  <input type="text" className="form-input" name="invoice_bank_ifsc" value={settings.invoice_bank_ifsc} onChange={handleChange} />
+                </div>
+
+                <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Default Texts</h4>
+                <div className="form-group">
+                  <label className="form-label">Default Notes</label>
+                  <textarea className="form-input" name="invoice_default_notes" value={settings.invoice_default_notes} onChange={handleChange} rows={3}></textarea>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Default Terms & Conditions</label>
+                  <textarea className="form-input" name="invoice_default_terms" value={settings.invoice_default_terms} onChange={handleChange} rows={3}></textarea>
                 </div>
               </div>
             )}

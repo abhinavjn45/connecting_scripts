@@ -231,9 +231,78 @@ const sendAlertEmail = async (toEmail, subject, heading, description) => {
   }
 };
 
+const sendInvoiceEmail = async (toEmail, subject, heading, description, paymentLinkUrl = null, pdfBuffer = null, invoiceNumber = 'invoice') => {
+  try {
+    const senderEmail = process.env.BILLING_SENDER_EMAIL || 'billing@connectingscripts.com';
+
+    let buttonHtml = '';
+    if (paymentLinkUrl) {
+      buttonHtml = `
+        <div style="text-align: center; margin-top: 30px;">
+          <a href="${paymentLinkUrl}" style="background-color: #4a6cf7; color: #ffffff; padding: 14px 28px; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 16px; display: inline-block;">Pay Now</a>
+        </div>
+      `;
+    }
+
+    const htmlTemplate = `
+      <div style="font-family: 'Inter', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 30px; background-color: #ffffff; border-radius: 12px; border: 1px solid #eef2f6; box-shadow: 0 4px 20px rgba(0,0,0,0.05);">
+        
+        <div style="text-align: center; margin-bottom: 30px;">
+          <h1 style="color: #4a6cf7; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Connecting Scripts</h1>
+          <p style="color: #64748b; font-size: 14px; margin-top: 5px; font-weight: 500;">Billing & Invoicing</p>
+        </div>
+        
+        <h2 style="color: #1e293b; font-size: 20px; font-weight: 700; margin-bottom: 20px;">${heading}</h2>
+        
+        <div style="color: #475569; font-size: 15px; line-height: 1.6; margin-bottom: 25px;">
+          ${description}
+        </div>
+        
+        ${buttonHtml}
+        
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin-top: 40px; margin-bottom: 25px;">
+        
+        <p style="color: #94a3b8; font-size: 12px; text-align: center; line-height: 1.5;">
+          © ${new Date().getFullYear()} Connecting Scripts. All rights reserved.<br>
+          For billing inquiries, please reply to this email.
+        </p>
+      </div>
+    `;
+
+    const payload = {
+      from: `Connecting Scripts Billing <${senderEmail}>`,
+      to: [toEmail],
+      subject: subject,
+      html: htmlTemplate,
+    };
+
+    if (pdfBuffer) {
+      payload.attachments = [
+        {
+          filename: `Invoice_${invoiceNumber}.pdf`,
+          content: pdfBuffer
+        }
+      ];
+    }
+
+    const response = await resend.emails.send(payload);
+
+    if (response.error) {
+      console.error('Resend Error Payload:', response.error);
+      throw new Error(response.error.message);
+    }
+
+    return { success: true, data: response.data };
+  } catch (error) {
+    console.error('Invoice email sending error via Resend:', error);
+    return { success: false, error };
+  }
+};
+
 module.exports = {
   send2FAEmail,
   sendForgotPasswordEmail,
   sendNotificationEmail,
-  sendAlertEmail
+  sendAlertEmail,
+  sendInvoiceEmail
 };

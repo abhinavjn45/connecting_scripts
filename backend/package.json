@@ -23,8 +23,11 @@
     "mysqldump": "^3.2.0",
     "node-cron": "^4.6.0",
     "nodemailer": "^9.0.3",
+    "pdfkit": "^0.19.1",
+    "razorpay": "^2.9.8",
     "resend": "^6.17.2",
-    "systeminformation": "^5.31.17"
+    "systeminformation": "^5.31.17",
+    "uuid": "^14.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

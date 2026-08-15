@@ -278,13 +278,17 @@ router.post('/2fa/verify', verifyToken, [
       return res.status(400).json({ success: false, message: 'No active OTP found. Please request a new one.' });
     }
 
+    // MED-04 Fix: Check expiry BEFORE running bcrypt.compare().
+    // bcrypt is deliberately slow — checking expiry first avoids wasting CPU
+    // on an already-invalid code, closing a minor DoS amplification vector.
+    if (new Date() > new Date(user.otp_expires_at)) {
+      await db.query('UPDATE users SET otp_code = NULL, otp_expires_at = NULL WHERE id = ?', [userId]);
+      return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' });
+    }
+
     const isValid = await bcrypt.compare(otpCode, user.otp_code);
     if (!isValid) {
       return res.status(400).json({ success: false, message: 'Invalid OTP code.' });
-    }
-
-    if (new Date() > new Date(user.otp_expires_at)) {
-      return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' });
     }
 
     // OTP is valid, enable 2FA and clear OTP fields
@@ -296,6 +300,7 @@ router.post('/2fa/verify', verifyToken, [
     return res.status(500).json({ success: false, message: 'Failed to verify OTP.' });
   }
 });
+
 
 // 3c. POST /api/profile/2fa/disable/request — Send OTP to confirm 2FA disable
 router.post('/2fa/disable/request', verifyToken, tfaRequestLimiter, async (req, res) => {
@@ -376,8 +381,22 @@ router.put('/rbac', verifyToken, [
   body('permissions').isObject().withMessage('Permissions object is required.')
 ], validate, async (req, res) => {
   const userId = req.user.userId;
-  const callerRole = req.user.role;
   const { role, permissions } = req.body;
+
+  // SECURITY (HIGH-01): Fetch the caller's current role live from the DB instead of
+  // trusting req.user.role from the JWT. A JWT can remain valid after a role downgrade,
+  // giving a window for privilege escalation. A live lookup closes this gap entirely.
+  let callerRole;
+  try {
+    const [callerRows] = await db.query('SELECT role, status FROM users WHERE id = ? AND (is_deleted IS NULL OR is_deleted = 0)', [userId]);
+    if (!callerRows || callerRows.length === 0 || callerRows[0].status !== 'Active') {
+      return res.status(403).json({ success: false, message: 'Your account is no longer active.' });
+    }
+    callerRole = callerRows[0].role;
+  } catch (dbErr) {
+    console.error('Live role lookup failed in /rbac:', dbErr);
+    return res.status(500).json({ success: false, message: 'Failed to verify your current permissions.' });
+  }
 
   if (!['Super Admin', 'Admin'].includes(callerRole)) {
     return res.status(403).json({ success: false, message: 'Insufficient permissions. Only Admins can update roles and permissions.' });
@@ -417,5 +436,6 @@ router.put('/rbac', verifyToken, [
     connection.release();
   }
 });
+
 
 module.exports = router;

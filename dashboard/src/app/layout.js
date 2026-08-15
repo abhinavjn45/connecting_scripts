@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export async function generateMetadata() {
   let settings = {};
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/settings`, { cache: 'no-store' });
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000'}/api/settings`, { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       settings = data.settings || {};
