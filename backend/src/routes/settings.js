@@ -29,7 +29,7 @@ const ALLOWED_SETTINGS_KEYS = [
   'invoice_country', 'invoice_pincode', 'invoice_default_terms',
   'invoice_default_notes', 'invoice_logo_url', 'invoice_signature_url',
   'invoice_bank_name', 'invoice_bank_account_number', 'invoice_bank_ifsc', 'invoice_bank_branch',
-  'invoice_email', 'invoice_phone', 'invoice_reg_institute', 'invoice_reg_label', 'invoice_reg_number'
+  'invoice_email', 'invoice_phone', 'invoice_reg_institute', 'invoice_reg_label', 'invoice_reg_number', 'invoice_pan_number'
 ];
 
 const settingsLimiter = rateLimit({

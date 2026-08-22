@@ -52,12 +52,23 @@ app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
     const origin = req.headers.origin || req.headers.referer;
 
-    if (origin) {
-      const isAllowed = allowedOrigins.some(allowed => origin.startsWith(allowed));
+    if (!origin) {
+      console.warn(`[SECURITY] Blocked CSRF attempt: Missing Origin or Referer header.`);
+      return res.status(403).json({ success: false, message: 'CSRF validation failed: Missing Origin.' });
+    }
+
+    try {
+      // Safely extract just the base origin (e.g. 'https://example.com' from 'https://example.com/path')
+      const requestOrigin = new URL(origin).origin;
+      const isAllowed = allowedOrigins.includes(requestOrigin);
+      
       if (!isAllowed) {
-        console.warn(`[SECURITY] Blocked CSRF attempt from origin: ${origin}`);
+        console.warn(`[SECURITY] Blocked CSRF attempt from origin: ${requestOrigin}`);
         return res.status(403).json({ success: false, message: 'CSRF validation failed: Invalid Origin.' });
       }
+    } catch (err) {
+      console.warn(`[SECURITY] Blocked CSRF attempt due to malformed header: ${origin}`);
+      return res.status(403).json({ success: false, message: 'CSRF validation failed: Malformed Origin.' });
     }
   }
   next();
@@ -95,6 +106,7 @@ const blogsRoutes = require('./routes/blogs');
 const leadsRoutes = require('./routes/leads');
 const clientsRoutes = require('./routes/clients');
 const invoicesRoutes = require('./routes/invoices');
+const publicRoutes = require('./routes/public');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
@@ -109,6 +121,7 @@ app.use('/api/blogs', blogsRoutes);
 app.use('/api/leads', leadsRoutes);
 app.use('/api/clients', clientsRoutes);
 app.use('/api/invoices', invoicesRoutes);
+app.use('/api/public', publicRoutes);
 
 // Health Check Endpoint
 app.get('/health', (req, res) => {
@@ -135,7 +148,7 @@ process.on('uncaughtException', async (err) => {
   console.error('[CRITICAL] Uncaught Exception:', err);
   try {
     await db.query(
-      `INSERT INTO system_audit_logs (user_id, module_key, action, details, ip_address) VALUES (NULL, 'system', 'SYSTEM_CRASH', ?, 'localhost')`,
+      `INSERT INTO system_audit_logs (user_id, module_key, action, details, ip_address) VALUES (1, 'system', 'SYSTEM_CRASH', ?, 'localhost')`,
       [err.message || 'Unknown Uncaught Exception']
     );
   } catch (dbErr) {
@@ -152,7 +165,7 @@ process.on('unhandledRejection', async (reason, promise) => {
   try {
     const errorMsg = reason instanceof Error ? reason.message : String(reason);
     await db.query(
-      `INSERT INTO system_audit_logs (user_id, module_key, action, details, ip_address) VALUES (NULL, 'system', 'SYSTEM_CRASH', ?, 'localhost')`,
+      `INSERT INTO system_audit_logs (user_id, module_key, action, details, ip_address) VALUES (1, 'system', 'SYSTEM_CRASH', ?, 'localhost')`,
       [`Unhandled Rejection: ${errorMsg}`]
     );
   } catch (dbErr) {

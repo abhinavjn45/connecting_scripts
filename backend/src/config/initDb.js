@@ -13,15 +13,38 @@ async function initializeDatabase() {
       WHERE table_schema = ? AND table_name = 'users'
     `, [process.env.DB_NAME]);
     
-    if (rows[0].count > 0) {
-      console.log('Database tables already exist. Checking for email column migration...');
+    if (rows[0].count === 0) {
+      console.log('Tables do not exist. Starting schema initialization...');
       
-      // Check if 'email' column still exists and needs to be renamed
-      const [columns] = await db.query(`
-        SELECT COLUMN_NAME 
-        FROM information_schema.columns 
-        WHERE table_schema = ? AND table_name = 'users' AND column_name = 'email'
-      `, [process.env.DB_NAME]);
+      // Read the schema.sql file
+      const schemaPath = path.join(__dirname, 'schema.sql');
+      if (!fs.existsSync(schemaPath)) {
+        throw new Error(`Schema DDL script not found at path: ${schemaPath}`);
+      }
+      
+      const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+      const statements = schemaSql
+        .split(/;(?=(?:[^']*'[^']*')*[^']*$)/) // split on semicolons not enclosed in single quotes
+        .map(statement => statement.trim())
+        .filter(statement => statement.length > 0);
+
+      for (let statement of statements) {
+        const cleaned = statement.replace(/^--.*$/gm, '').trim();
+        if (cleaned) {
+          await db.query(cleaned);
+        }
+      }
+      console.log('Database tables and seed data initialized successfully!');
+    }
+
+    console.log('Running database schema checks and migrations...');
+    
+    // Check if 'email' column still exists and needs to be renamed
+    const [columns] = await db.query(`
+      SELECT COLUMN_NAME 
+      FROM information_schema.columns 
+      WHERE table_schema = ? AND table_name = 'users' AND column_name = 'email'
+    `, [process.env.DB_NAME]);
       
       if (columns.length > 0) {
         console.log('Migrating users table: renaming email -> company_email, adding personal_email...');
@@ -256,28 +279,32 @@ async function initializeDatabase() {
         await db.query(`INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES ('invoice_prefix', 'INV-'), ('invoice_next_number', '1001')`);
       }
 
-      // Ensure invoices and invoice_items tables exist
+      // Ensure invoices, invoice_items, and invoice_payments tables exist
       const [invoicesCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'invoices'", [process.env.DB_NAME]);
       if (invoicesCheck[0].count === 0) {
         console.log('Migration: Creating invoices tables...');
         await db.query(`
           CREATE TABLE IF NOT EXISTS invoices (
             id INT AUTO_INCREMENT PRIMARY KEY,
-            client_id INT NOT NULL,
             invoice_number VARCHAR(50) NOT NULL UNIQUE,
+            client_id INT NOT NULL,
+            currency VARCHAR(10) DEFAULT 'INR',
             issue_date DATE NOT NULL,
             due_date DATE NOT NULL,
-            currency VARCHAR(10) DEFAULT 'INR',
-            subtotal DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            discount_value DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            tax_total DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            grand_total DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            payment_mode VARCHAR(50) NULL,
-            status VARCHAR(50) DEFAULT 'Draft',
-            notes TEXT NULL,
-            terms_conditions TEXT NULL,
-            created_by INT NULL,
+            status ENUM('Draft','Sent','Partially Paid','Paid','Overdue','Cancelled','Void') DEFAULT 'Draft',
+            subtotal DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            discount_type ENUM('Percentage','Flat') DEFAULT 'Flat',
+            discount_value DECIMAL(10,2) DEFAULT 0.00,
+            discount_total DECIMAL(10,2) DEFAULT 0.00,
+            tax_total DECIMAL(10,2) DEFAULT 0.00,
+            grand_total DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            payment_mode VARCHAR(50) DEFAULT NULL,
+            razorpay_payment_link_id VARCHAR(255) DEFAULT NULL,
+            notes TEXT DEFAULT NULL,
+            terms_conditions TEXT DEFAULT NULL,
             is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+            created_by INT DEFAULT NULL,
+            updated_by INT DEFAULT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
@@ -289,11 +316,23 @@ async function initializeDatabase() {
           CREATE TABLE IF NOT EXISTS invoice_items (
             id INT AUTO_INCREMENT PRIMARY KEY,
             invoice_id INT NOT NULL,
-            description TEXT NOT NULL,
-            quantity DECIMAL(10,2) NOT NULL DEFAULT 1.00,
-            rate DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-            tax_percentage DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-            total_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            description VARCHAR(255) NOT NULL,
+            quantity INT NOT NULL DEFAULT 1,
+            rate DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            tax_percentage DECIMAL(5,2) DEFAULT 0.00,
+            total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS invoice_payments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            invoice_id INT NOT NULL,
+            amount DECIMAL(10,2) NOT NULL,
+            payment_method VARCHAR(50) DEFAULT 'Gateway',
+            transaction_id VARCHAR(255) DEFAULT NULL UNIQUE,
+            payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
@@ -382,38 +421,91 @@ async function initializeDatabase() {
         console.log('Migration: Added is_deleted to vault_items table.');
       }
 
-      return;
-    }
+      // ===== STRUCTURAL SYNC MIGRATIONS (From Localhost) =====
+      console.log('Checking for missing structural updates from localhost...');
 
-    console.log('Tables do not exist. Starting schema initialization...');
-    
-    // Read the schema.sql file
-    const schemaPath = path.join(__dirname, 'schema.sql');
-    if (!fs.existsSync(schemaPath)) {
-      throw new Error(`Schema DDL script not found at path: ${schemaPath}`);
-    }
-    
-    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-    
-    // Split statements by semicolon (excluding those in comments or quotes)
-    // A robust split is using a regex or simple line-by-line parsing
-    const statements = schemaSql
-      .split(/;(?=(?:[^']*'[^']*')*[^']*$)/) // split on semicolons not enclosed in single quotes
-      .map(statement => statement.trim())
-      .filter(statement => statement.length > 0);
+      // 1. invoices
+      if (invoicesCheck[0].count > 0) {
+        const [invCols] = await db.query("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.columns WHERE table_schema = ? AND table_name = 'invoices'", [process.env.DB_NAME]);
+        const invColNames = invCols.map(c => c.COLUMN_NAME);
 
-    for (let statement of statements) {
-      // Remove starting comments if any
-      const cleaned = statement
-        .replace(/^--.*$/gm, '') // remove line comments
-        .trim();
-      
-      if (cleaned) {
-        await db.query(cleaned);
+        if (!invColNames.includes('razorpay_payment_link_id')) {
+          await db.query('ALTER TABLE invoices ADD COLUMN razorpay_payment_link_id VARCHAR(255) DEFAULT NULL');
+          console.log('Migration: Added razorpay_payment_link_id to invoices');
+        }
+        if (!invColNames.includes('discount_type')) {
+          await db.query("ALTER TABLE invoices ADD COLUMN discount_type ENUM('Percentage','Flat') DEFAULT 'Flat'");
+          console.log('Migration: Added discount_type to invoices');
+        }
+        if (!invColNames.includes('discount_total')) {
+          await db.query("ALTER TABLE invoices ADD COLUMN discount_total DECIMAL(10,2) DEFAULT 0.00");
+          console.log('Migration: Added discount_total to invoices');
+        }
+        if (!invColNames.includes('updated_by')) {
+          await db.query('ALTER TABLE invoices ADD COLUMN updated_by INT(11) DEFAULT NULL');
+          console.log('Migration: Added updated_by to invoices');
+        }
+        
+        const statusCol = invCols.find(c => c.COLUMN_NAME === 'status');
+        if (statusCol && statusCol.DATA_TYPE !== 'enum') {
+          // If there are existing incompatible statuses, this might fail or truncate. Safely modify.
+          await db.query("ALTER TABLE invoices MODIFY status ENUM('Draft','Sent','Partially Paid','Paid','Overdue','Cancelled','Void') DEFAULT 'Draft'");
+          console.log('Migration: Modified status column in invoices to ENUM');
+        }
       }
-    }
-    
-    console.log('Database tables and seed data initialized successfully!');
+
+      // 2. invoice_items
+      const [invItemsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'invoice_items'", [process.env.DB_NAME]);
+      if (invItemsCheck[0].count > 0) {
+        const [itemsCols] = await db.query("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.columns WHERE table_schema = ? AND table_name = 'invoice_items'", [process.env.DB_NAME]);
+        const descCol = itemsCols.find(c => c.COLUMN_NAME === 'description');
+        if (descCol && descCol.DATA_TYPE === 'text') {
+           await db.query("ALTER TABLE invoice_items MODIFY description VARCHAR(255) NOT NULL, MODIFY quantity INT NOT NULL DEFAULT 1, MODIFY rate DECIMAL(10,2) NOT NULL DEFAULT 0.00, MODIFY total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00");
+           console.log('Migration: Updated invoice_items column types');
+        }
+      }
+
+      // 3. invoice_payments
+      const [invPaymentsCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'invoice_payments'", [process.env.DB_NAME]);
+      if (invPaymentsCheck[0].count === 0) {
+        await db.query(`
+          CREATE TABLE IF NOT EXISTS invoice_payments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            invoice_id INT NOT NULL,
+            amount DECIMAL(10,2) NOT NULL,
+            payment_method VARCHAR(50) DEFAULT 'Gateway',
+            transaction_id VARCHAR(255) DEFAULT NULL UNIQUE,
+            payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+        console.log('Migration: Created invoice_payments table');
+      }
+
+      // 4. blog_seo
+      const [blogSeoCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'blog_seo'", [process.env.DB_NAME]);
+      if (blogSeoCheck[0].count > 0) {
+        const [seoCols] = await db.query("SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'blog_seo'", [process.env.DB_NAME]);
+        const seoColNames = seoCols.map(c => c.COLUMN_NAME);
+        if (!seoColNames.includes('meta_keywords')) {
+          await db.query("ALTER TABLE blog_seo ADD COLUMN meta_keywords VARCHAR(255) DEFAULT NULL, ADD COLUMN meta_robots VARCHAR(100) DEFAULT 'index, follow'");
+          console.log('Migration: Added meta_keywords and meta_robots to blog_seo');
+        }
+      }
+
+      // 5. blog_categories
+      const [blogCatCheck] = await db.query("SELECT COUNT(*) as count FROM information_schema.tables WHERE table_schema = ? AND table_name = 'blog_categories'", [process.env.DB_NAME]);
+      if (blogCatCheck[0].count > 0) {
+        const [catCols] = await db.query("SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = ? AND table_name = 'blog_categories'", [process.env.DB_NAME]);
+        const catColNames = catCols.map(c => c.COLUMN_NAME);
+        if (!catColNames.includes('parent_id')) {
+          await db.query("ALTER TABLE blog_categories ADD COLUMN parent_id INT(11) DEFAULT NULL");
+          console.log('Migration: Added parent_id to blog_categories');
+        }
+      }
+
+      // End of migrations
+      console.log('All database checks and migrations completed successfully!');
   } catch (error) {
     console.error('Failed to initialize database tables:', error);
     process.exit(1);

@@ -35,11 +35,11 @@ const requirePermission = (moduleKey, action) => {
 // This prevents accidentally loading sensitive keys that may be stored in site_settings.
 const INVOICE_SETTINGS_KEYS = [
   'invoice_company_name', 'invoice_prefix', 'invoice_next_number',
-  'invoice_logo_url', 'invoice_address_line_1', 'invoice_address_line_2',
-  'invoice_landmark', 'invoice_city', 'invoice_district', 'invoice_country',
-  'invoice_pincode', 'invoice_site_url', 'invoice_email', 'invoice_phone',
-  'invoice_reg_institute', 'invoice_reg_label', 'invoice_reg_number',
-  'invoice_bank_name', 'invoice_bank_account_number', 'invoice_bank_ifsc',
+  'invoice_logo_url', 'invoice_signature_url', 'invoice_address_line_1', 'invoice_address_line_2',
+  'invoice_address_landmark', 'invoice_city', 'invoice_district', 'invoice_state', 'invoice_country',
+  'invoice_pincode', 'site_url', 'invoice_email', 'invoice_phone',
+  'invoice_reg_institute', 'invoice_reg_label', 'invoice_reg_number', 'invoice_pan_number',
+  'invoice_bank_name', 'invoice_bank_account_number', 'invoice_bank_ifsc', 'invoice_bank_branch',
   'invoice_currency', 'invoice_default_notes', 'invoice_default_terms'
 ];
 
@@ -127,7 +127,7 @@ router.get('/:id', verifyToken, requirePermission('invoices', 'read'), async (re
     const [invoices] = await db.query(`
       SELECT i.*, i.discount_value as discount_amount, i.terms_conditions as terms, 
              c.company_name as client_name, c.email as client_email, c.address_line1 as client_address, c.address_line2 as client_address_line2, c.landmark as client_landmark,
-             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone, c.salutation as client_salutation, c.full_name as client_full_name
+             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone, c.salutation as client_salutation, c.full_name as client_full_name, c.gstin as client_gstin
       FROM invoices i
       JOIN clients c ON i.client_id = c.id
       WHERE i.id = ? AND i.is_deleted = FALSE
@@ -202,7 +202,7 @@ router.post('/', verifyToken, requirePermission('invoices', 'create'), async (re
     });
 
     const exact_grand_total = subtotal - discount + tax_total;
-    const grand_total = Math.round(exact_grand_total);
+    const grand_total = exact_grand_total;
     const payment_mode = req.body.payment_mode || null;
     const [result] = await connection.query(`
       INSERT INTO invoices (client_id, invoice_number, issue_date, due_date, currency, subtotal, discount_value, tax_total, grand_total, payment_mode, status, notes, terms_conditions, created_by)
@@ -293,7 +293,7 @@ router.put('/:id', verifyToken, requirePermission('invoices', 'update'), async (
     });
 
     const exact_grand_total = subtotal - discount + tax_total;
-    const grand_total = Math.round(exact_grand_total);
+    const grand_total = exact_grand_total;
     const payment_mode = req.body.payment_mode || null;
     const status = req.body.status || 'Draft';
 
@@ -360,7 +360,7 @@ router.post('/:id/send', verifyToken, requirePermission('invoices', 'update'), a
     const [invoices] = await db.query(`
       SELECT i.*, i.discount_value as discount_amount, i.terms_conditions as terms, 
              c.company_name as client_name, c.email as client_email, c.address_line1 as client_address,
-             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone
+             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone, c.gstin as client_gstin
       FROM invoices i
       JOIN clients c ON i.client_id = c.id
       WHERE i.id = ? AND i.is_deleted = FALSE
@@ -465,7 +465,7 @@ router.get('/:id/pdf', verifyToken, requirePermission('invoices', 'read'), async
     const [invoices] = await db.query(`
       SELECT i.*, i.discount_value as discount_amount, i.terms_conditions as terms,
              c.company_name as client_name, c.email as client_email, c.address_line1 as client_address, c.address_line2 as client_address_line2, c.landmark as client_landmark,
-             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone, c.salutation as client_salutation, c.full_name as client_full_name
+             c.city as client_city, c.state as client_state, c.pincode as client_zip_code, c.country as client_country, c.phone as client_phone, c.salutation as client_salutation, c.full_name as client_full_name, c.gstin as client_gstin
       FROM invoices i
       JOIN clients c ON i.client_id = c.id
       WHERE i.id = ? AND i.is_deleted = FALSE
@@ -487,6 +487,9 @@ router.get('/:id/pdf', verifyToken, requirePermission('invoices', 'read'), async
     const pdfBuffer = await generateInvoicePDF(invoice, settings);
 
     res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     if (req.query.download === 'true') {
       res.setHeader('Content-Disposition', `attachment; filename=invoice-${invoice.invoice_number}.pdf`);
     } else {

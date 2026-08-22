@@ -1,4 +1,5 @@
 const PDFDocument = require('pdfkit');
+const QRCode = require('qrcode');
 
 // Helper to fetch image buffer from URL
 const fetchImageBuffer = async (url) => {
@@ -17,6 +18,30 @@ const fetchImageBuffer = async (url) => {
     return null;
   }
 };
+function splitStringIntoTwoBalancedLines(str) {
+  if (!str) return ['', ''];
+  if (str.length < 65) return [str, ''];
+  
+  let mid = Math.floor(str.length / 2);
+  let splitIndex = -1;
+  for (let searchRadius = 0; searchRadius < mid; searchRadius++) {
+    if (str[mid + searchRadius] === ',' || str[mid + searchRadius] === ' ') {
+      splitIndex = mid + searchRadius;
+      break;
+    }
+    if (str[mid - searchRadius] === ',' || str[mid - searchRadius] === ' ') {
+      splitIndex = mid - searchRadius;
+      break;
+    }
+  }
+  if (splitIndex === -1) return [str, ''];
+  
+  let line1 = str.substring(0, splitIndex).trim();
+  let line2 = str.substring(splitIndex + 1).trim();
+  if (line1.endsWith(',')) line1 = line1.substring(0, line1.length - 1);
+  
+  return [line1, line2];
+}
 
 const generateInvoicePDF = async (invoice, settings) => {
   return new Promise(async (resolve, reject) => {
@@ -36,10 +61,10 @@ const generateInvoicePDF = async (invoice, settings) => {
       const margin = mm(10);
       const pageWidth = mm(210); // A4 width
       const contentWidth = pageWidth - margin * 2;
-      
+
       const blueColor = '#0000FF';
       const blackColor = '#000000';
-      
+
       // Default Font
       const fontRegular = 'Times-Roman';
       const fontBold = 'Times-Bold';
@@ -53,120 +78,169 @@ const generateInvoicePDF = async (invoice, settings) => {
       const district = settings.invoice_district || '';
       const country = settings.invoice_country || '';
       const pincode = settings.invoice_pincode || '';
-      
-      doc.font(fontBold).fillColor(blueColor).fontSize(20).text(companyName, margin, margin);
+
+      let currentY = margin;
+      if (logoBuffer) {
+        try {
+          doc.image(logoBuffer, margin, margin, { height: 30 });
+          currentY = margin + 36 + 5;
+        } catch (e) {
+          console.error("Error drawing logo:", e);
+          doc.font(fontBold).fillColor(blueColor).fontSize(20).text(companyName, margin, margin);
+          currentY = doc.y + 5;
+        }
+      } else {
+        doc.font(fontBold).fillColor(blueColor).fontSize(20).text(companyName, margin, margin);
+        currentY = doc.y + 5;
+      }
+
       doc.font(fontRegular).fillColor(blackColor).fontSize(12);
-      
-      let currentY = doc.y + 5;
-      
-      // Address (Concatenated)
-      let fullAddress = [];
-      if (companyAddress1) fullAddress.push(companyAddress1);
-      if (companyAddress2) fullAddress.push(companyAddress2);
-      if (companyLandmark) fullAddress.push(companyLandmark);
-      if (city) fullAddress.push(city);
-      if (district) fullAddress.push(district);
-      if (country) fullAddress.push(country);
-      if (pincode) fullAddress.push(pincode);
-      if (fullAddress.length > 0) {
-        doc.text(fullAddress.join(', '), margin, currentY, { width: mm(100) });
-        currentY = doc.y + mm(1);
-      }
-      
-      // Row 3: {public site url / invoice support email}
-      let siteUrl = settings.site_url || '';
-      let rawSiteUrl = siteUrl;
-      if (siteUrl) {
-        siteUrl = siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-      }
-      const email = settings.invoice_email || 'info@connectingscripts.com';
-      
-      if (siteUrl && email) {
-        doc.text(siteUrl, margin, currentY, { link: rawSiteUrl || `https://${siteUrl}`, continued: true });
-        doc.text(' / ', { link: null, continued: true });
-        doc.text(email, { link: `mailto:${email}` });
+
+      const regLabel = settings.invoice_reg_label || 'Registration No';
+      const regNumber = settings.invoice_reg_number || '';
+      if (regNumber) {
+        doc.font(fontBold).text(`${regLabel}: `, margin, currentY, { continued: true });
+        doc.font(fontRegular).text(regNumber);
         currentY = doc.y + 2;
-      } else if (siteUrl) {
-        doc.text(siteUrl, margin, currentY, { link: rawSiteUrl || `https://${siteUrl}` });
+      }
+
+      const panNumber = settings.invoice_pan_number || '';
+      if (panNumber) {
+        doc.font(fontBold).text(`PAN: `, margin, currentY, { continued: true });
+        doc.font(fontRegular).text(panNumber.toUpperCase());
+        currentY = doc.y + 2;
+      }
+
+      // Address (2 Lines purely by string splitting)
+      let fullCompanyAddrArr = [
+        companyAddress1, companyAddress2, companyLandmark, 
+        city, district, settings.invoice_state, country, pincode
+      ].filter(Boolean);
+      
+      if (fullCompanyAddrArr.length > 0) {
+        let fullStr = fullCompanyAddrArr.join(', ');
+        let [line1, line2] = splitStringIntoTwoBalancedLines(fullStr);
+        
+        doc.text(line1, margin, currentY, { width: mm(140) });
+        currentY = doc.y;
+        if (line2) {
+          doc.text(line2, margin, currentY, { width: mm(140) });
+          currentY = doc.y + mm(1);
+        } else {
+          currentY = doc.y + mm(1);
+        }
+      }
+
+
+
+      // Row 4: (Email / Phone)
+      const email = settings.invoice_email || 'info@connectingscripts.com';
+      let phone = settings.invoice_phone || '';
+      let displayPhone = phone;
+      let telLink = phone ? phone.replace(/[^0-9+]/g, '') : '';
+
+      if (phone) {
+        let digits = phone.replace(/\D/g, '');
+        if (digits.length === 10) {
+          displayPhone = `(+91) ${digits.slice(0, 5)} ${digits.slice(5, 10)}`;
+          telLink = `+91${digits}`;
+        } else if (digits.length === 12 && digits.startsWith('91')) {
+          displayPhone = `(+91) ${digits.slice(2, 7)} ${digits.slice(7, 12)}`;
+          telLink = `+${digits}`;
+        }
+      }
+
+      if (email && phone) {
+        doc.text(email, margin, currentY, { link: `mailto:${email}`, continued: true });
+        doc.text(' / ', { link: null, continued: true });
+        doc.text(displayPhone, { link: `tel:${telLink}` });
         currentY = doc.y + 2;
       } else if (email) {
         doc.text(email, margin, currentY, { link: `mailto:${email}` });
         currentY = doc.y + 2;
-      }
-
-      // Row 4: {invoice contact phone number}
-      let phone = settings.invoice_phone || '';
-      if (phone) {
-        let digits = phone.replace(/\D/g, '');
-        let displayPhone = phone;
-        let telLink = phone.replace(/[^0-9+]/g, ''); // default fallback
-        
-        if (digits.length === 10) {
-          displayPhone = `(+91) ${digits.slice(0,5)} ${digits.slice(5,10)}`;
-          telLink = `+91${digits}`;
-        } else if (digits.length === 12 && digits.startsWith('91')) {
-          displayPhone = `(+91) ${digits.slice(2,7)} ${digits.slice(7,12)}`;
-          telLink = `+${digits}`;
-        }
-        
+      } else if (phone) {
         doc.text(displayPhone, margin, currentY, { link: `tel:${telLink}` });
+        currentY = doc.y + 2;
       }
 
-      // Top Right - INVOICE and LOGO
+      // Top Right - INVOICE
       doc.font(fontBold).fillColor(blackColor).fontSize(36).text('INVOICE', margin, margin, { width: contentWidth, align: 'right' });
-      
-      if (logoBuffer) {
-        try {
-          doc.image(logoBuffer, pageWidth - margin - 80, margin + 35, { fit: [80, 80], align: 'right' });
-        } catch (e) {
-          console.error("Error drawing logo:", e);
-        }
+
+      // Invoice Details Data (Right Side)
+      let rightY = margin + 45;
+      doc.font(fontBold).fillColor(blueColor).fontSize(12).text('Invoice Details:', margin, rightY, { width: contentWidth, align: 'right' }); rightY += 15;
+      doc.font(fontRegular).fillColor(blackColor).fontSize(12);
+      doc.text(`Invoice No: ${invoice.invoice_number}`, margin, rightY, { width: contentWidth, align: 'right' }); rightY += 14;
+      doc.text(`Invoice Date: ${new Date(invoice.issue_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, margin, rightY, { width: contentWidth, align: 'right' }); rightY += 14;
+      doc.text(`Due Date: ${new Date(invoice.due_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, margin, rightY, { width: contentWidth, align: 'right' });
+
+      // --- BILL TO ---
+      let billToY = currentY + 20;
+
+      doc.font(fontBold).fillColor(blueColor).fontSize(12).text('Bill To:', margin, billToY);
+
+      // QR Code
+      try {
+        const verifySiteUrl = settings.site_url || 'https://connecting-scripts.vercel.app';
+        const verifyUrl = `${verifySiteUrl.replace(/\/$/, '')}/invoice/verify/${invoice.invoice_number}`;
+        const qrCodeDataUrl = await QRCode.toDataURL(verifyUrl, { width: 150, margin: 1 });
+        const qrCodeBuffer = Buffer.from(qrCodeDataUrl.split(',')[1], 'base64');
+        doc.image(qrCodeBuffer, margin + contentWidth - 75, billToY, { width: 75 });
+      } catch (err) {
+        console.error("Error generating QR code:", err);
       }
 
-      // --- BILL TO & INVOICE DETAILS ---
-      let billToY = Math.max(currentY + 30, margin + 120);
-      
-      doc.font(fontBold).fillColor(blueColor).fontSize(12).text('Bill To:', margin, billToY);
-      doc.font(fontBold).fillColor(blueColor).fontSize(12).text('Invoice Details:', margin, billToY, { width: contentWidth, align: 'right' });
-      
       billToY += 15;
       doc.font(fontRegular).fillColor(blackColor).fontSize(12);
-      
+
       // Bill To Data
       let leftY = billToY;
-      
-      // Row 1: {Client Fullname with Salutation "(client business name)"}
+
+      // Row 1: Client Full Name (Bold)
       let clientSalutation = invoice.client_salutation || '';
       let clientFullName = invoice.client_full_name || '';
-      let clientCompany = invoice.client_name || ''; 
-      
-      let row1Text = '';
-      if (clientFullName) {
-        row1Text = clientSalutation ? `${clientSalutation} ${clientFullName}` : clientFullName;
-        if (clientCompany) row1Text += ` (${clientCompany})`;
-      } else if (clientCompany) {
-        row1Text = clientCompany;
-      }
-      
-      if (row1Text) {
-        doc.text(row1Text, margin, leftY, { width: mm(100) });
+      let clientCompany = invoice.client_name || '';
+      let clientGstin = invoice.client_gstin || '';
+
+      let formattedFullName = clientSalutation ? `${clientSalutation} ${clientFullName}`.trim() : clientFullName;
+      if (formattedFullName) {
+        doc.font(fontBold).text(formattedFullName, margin, leftY);
+        doc.font(fontRegular);
         leftY = doc.y + 2;
       }
-      
-      // Address (Concatenated)
-      let clientAddressArr = [];
-      if (invoice.client_address) clientAddressArr.push(invoice.client_address);
-      if (invoice.client_address_line2) clientAddressArr.push(invoice.client_address_line2);
-      if (invoice.client_landmark) clientAddressArr.push(invoice.client_landmark);
-      if (invoice.client_city) clientAddressArr.push(invoice.client_city);
-      if (invoice.client_state) clientAddressArr.push(invoice.client_state);
-      if (invoice.client_country) clientAddressArr.push(invoice.client_country);
-      if (invoice.client_zip_code) clientAddressArr.push(invoice.client_zip_code);
-      if (clientAddressArr.length > 0) {
-        doc.text(clientAddressArr.join(', '), margin, leftY, { width: mm(100) });
-        leftY = doc.y + mm(1);
+
+      // Row 2: Client Business/Company Name & Reg Number
+      if (clientCompany || clientGstin) {
+        let companyLine = clientCompany;
+        if (clientCompany && clientGstin) {
+          companyLine += ` - ${clientGstin}`;
+        } else if (clientGstin) {
+          companyLine = clientGstin;
+        }
+        doc.font(fontRegular).text(companyLine, margin, leftY);
+        leftY = doc.y + 2;
       }
+
+      // Address (2 Lines purely by string splitting)
+      let fullClientAddrArr = [
+        invoice.client_address, invoice.client_address_line2, invoice.client_landmark,
+        invoice.client_city, invoice.client_state, invoice.client_country, invoice.client_zip_code
+      ].filter(Boolean);
       
+      if (fullClientAddrArr.length > 0) {
+        let fullStr = fullClientAddrArr.join(', ');
+        let [line1, line2] = splitStringIntoTwoBalancedLines(fullStr);
+        
+        doc.text(line1, margin, leftY, { width: mm(140) });
+        leftY = doc.y;
+        if (line2) {
+          doc.text(line2, margin, leftY, { width: mm(140) });
+          leftY = doc.y + mm(1);
+        } else {
+          leftY = doc.y + mm(1);
+        }
+      }
+
       // Row 4: Phone / Email with links
       let cPhone = invoice.client_phone || '';
       let cEmail = invoice.client_email || '';
@@ -185,12 +259,8 @@ const generateInvoicePDF = async (invoice, settings) => {
         leftY = doc.y + 2;
       }
 
-      // Invoice Details Data
-      let rightY = billToY;
-      doc.text(`Invoice No: ${invoice.invoice_number}`, margin, rightY, { width: contentWidth, align: 'right' }); rightY += 14;
-      doc.text(`Invoice Date: ${new Date(invoice.issue_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, margin, rightY, { width: contentWidth, align: 'right' }); rightY += 14;
-      doc.text(`Due Date: ${new Date(invoice.due_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`, margin, rightY, { width: contentWidth, align: 'right' });
-      
+      // (Invoice Details moved to top right)
+
       let tableY = Math.max(leftY, rightY) + 15;
 
       // --- TABLE SETUP ---
@@ -224,51 +294,51 @@ const generateInvoicePDF = async (invoice, settings) => {
       doc.text('Rate', colXs[2], tableY + 5, { width: colWidths[2], align: 'center' });
       doc.text('Qty', colXs[3], tableY + 5, { width: colWidths[3], align: 'center' });
       doc.text('Total', colXs[4], tableY + 5, { width: colWidths[4], align: 'center' });
-      
+
       tableY += headerHeight;
 
       // TABLE BODY (Fixed Height Box to ensure lines go all the way down)
-      const tableBodyHeight = 300; 
+      const tableBodyHeight = 300;
       drawRowBorders(tableY, tableBodyHeight);
-      
+
       doc.font(fontRegular).fontSize(12);
       let currentItemY = tableY + 8;
-      
+
       let itemIndex = 1;
       const currencyStr = invoice.currency === 'INR' ? '' : invoice.currency + ' ';
-      
+
       for (const item of invoice.items) {
         doc.text(itemIndex.toString(), colXs[0], currentItemY, { width: colWidths[0], align: 'center' });
         doc.text(item.description, colXs[1] + 5, currentItemY, { width: colWidths[1] - 10, align: 'left' });
-        
+
         let descHeight = doc.heightOfString(item.description, { width: colWidths[1] - 10, font: fontRegular, size: 10 });
-        
+
         doc.text(parseFloat(item.unit_price).toLocaleString('en-IN', { minimumFractionDigits: 2 }), colXs[2] - 5, currentItemY, { width: colWidths[2], align: 'right' });
         doc.text(parseFloat(item.quantity).toString(), colXs[3], currentItemY, { width: colWidths[3], align: 'center' });
         doc.text(parseFloat(item.total).toLocaleString('en-IN', { minimumFractionDigits: 2 }), colXs[4] - 5, currentItemY, { width: colWidths[4], align: 'right' });
-        
+
         currentItemY += Math.max(descHeight, 15) + 5;
         itemIndex++;
       }
-      
+
       let summaryTop = tableY + tableBodyHeight;
 
       // --- SUMMARY & NOTES SECTION ---
       // 4 Rows on right: Gross Total, Discount, Grand Total, Net Total
-      const summaryRowHeight = 27;
+      const summaryRowHeight = 19;
       const summaryTotalHeight = summaryRowHeight * 4;
 
       doc.lineWidth(0.5).strokeColor(blackColor);
-      
+
       // Draw outer box for Summary Section
       doc.rect(margin, summaryTop, contentWidth, summaryTotalHeight).stroke();
-      
+
       // Draw vertical divider between Notes and Totals
       doc.moveTo(colXs[2], summaryTop).lineTo(colXs[2], summaryTop + summaryTotalHeight).stroke();
-      
+
       // Draw vertical divider between Total Labels and Total Values
       doc.moveTo(colXs[4], summaryTop).lineTo(colXs[4], summaryTop + summaryTotalHeight).stroke();
-      
+
       // Draw horizontal lines for the right side totals grid
       for (let i = 1; i < 4; i++) {
         doc.moveTo(colXs[2], summaryTop + i * summaryRowHeight).lineTo(margin + contentWidth, summaryTop + i * summaryRowHeight).stroke();
@@ -293,14 +363,10 @@ const generateInvoicePDF = async (invoice, settings) => {
       doc.font(fontBold).fontSize(12).text('Gross Total', labelX, summaryTop + 6, { width: labelW, align: 'left' });
       doc.font(fontBold).text(formatNum(invoice.subtotal), valX, summaryTop + 6, { width: valW, align: 'right' });
 
-      // Row 2: Discount / Tax
+      // Row 2: Discount (if any)
       let row2Label = 'Discount (if any)';
       let row2Val = `(-) ${formatNum(invoice.discount_amount)}`;
-      if (parseFloat(invoice.discount_amount) === 0 && parseFloat(invoice.tax_total) > 0) {
-        row2Label = 'Tax';
-        row2Val = `(+) ${formatNum(invoice.tax_total)}`;
-      }
-      
+
       doc.font(fontBold).text(row2Label, labelX, summaryTop + summaryRowHeight + 6, { width: labelW, align: 'left' });
       doc.font(fontBold).text(row2Val, valX, summaryTop + summaryRowHeight + 6, { width: valW, align: 'right' });
 
@@ -318,13 +384,13 @@ const generateInvoicePDF = async (invoice, settings) => {
       // --- BANK DETAILS ---
       const bankHeight = 25;
       doc.rect(margin, bankTop, contentWidth, bankHeight).stroke();
-      
+
       const bankDetails = [];
       if (settings.invoice_bank_name) bankDetails.push(`BANK: ${settings.invoice_bank_name.toUpperCase()}`);
       if (settings.invoice_bank_account_number) bankDetails.push(`A/C NO:- ${settings.invoice_bank_account_number}`);
       if (settings.invoice_bank_ifsc) bankDetails.push(`IFSC:- ${settings.invoice_bank_ifsc.toUpperCase()}`);
       if (settings.invoice_bank_branch) bankDetails.push(`BRANCH: ${settings.invoice_bank_branch.toUpperCase()}`);
-      
+
       doc.font(fontBold).fontSize(10.8);
       doc.text(bankDetails.join(' | '), margin, bankTop + 8, { width: contentWidth, align: 'center' });
 
@@ -336,17 +402,17 @@ const generateInvoicePDF = async (invoice, settings) => {
 
       // Terms (Left)
       doc.font(fontBold).fontSize(10).text('Terms & Conditions:', margin + 5, footerTop + 5);
-      doc.font(fontBold).fontSize(10);
-      
+      doc.font(fontRegular).fontSize(10);
+
       const termsText = invoice.terms || settings.invoice_default_terms || "1. This Invoice is Generated after successful payment received.\n2. No amount shall be Refundable in any circumstances.";
       const termsLines = termsText.split('\n').filter(l => l.trim().length > 0);
       let termsY = footerTop + 20;
-      
+
       termsLines.forEach((line, i) => {
         // If the line doesn't start with a number, prepend it
         let displayText = line.trim();
         if (!/^\d+\./.test(displayText)) {
-          displayText = `${i+1}. ${displayText}`;
+          displayText = `${i + 1}. ${displayText}`;
         }
         doc.text(displayText, margin + 5, termsY, { width: colWidths[0] + colWidths[1] - 10 });
         termsY = doc.y + 4;
@@ -357,15 +423,23 @@ const generateInvoicePDF = async (invoice, settings) => {
 
       // Signature (Right)
       doc.font(fontBold).fontSize(10).text(`For ${companyName.toUpperCase()}`, colXs[2] + 5, footerTop + 5, { width: colWidths[2] + colWidths[3] + colWidths[4] - 10, align: 'right' });
-      
+
       if (signatureBuffer) {
         try {
-          doc.image(signatureBuffer, colXs[2] + 50, footerTop + 40, { fit: [170, 60], align: 'right' });
+          const img = doc.openImage(signatureBuffer);
+          const maxWidth = 170;
+          const maxHeight = 60;
+          const scale = Math.min(maxWidth / img.width, maxHeight / img.height);
+          const scaledWidth = img.width * scale;
+          const textRightEdge = margin + contentWidth - 5;
+          const sigX = textRightEdge - scaledWidth;
+
+          doc.image(img, sigX, footerTop + 40, { width: scaledWidth });
         } catch (e) {
           console.error("Error drawing signature:", e);
         }
       }
-      
+
       doc.font(fontBold).fontSize(10).text('Authorised Signatory', colXs[2] + 5, footerTop + 105, { width: colWidths[2] + colWidths[3] + colWidths[4] - 10, align: 'right' });
 
       doc.end();

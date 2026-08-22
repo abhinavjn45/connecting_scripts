@@ -271,7 +271,7 @@ export default function InvoiceDetailsPage() {
                     <th style={{ padding: "12px 20px", textAlign: "left", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Description</th>
                     <th style={{ padding: "12px 20px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Qty</th>
                     <th style={{ padding: "12px 20px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Price</th>
-                    <th style={{ padding: "12px 20px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Tax (%)</th>
+                    {/* <th style={{ padding: "12px 20px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Tax (%)</th> */}
                     <th style={{ padding: "12px 20px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" }}>Total</th>
                   </tr>
                 </thead>
@@ -281,7 +281,7 @@ export default function InvoiceDetailsPage() {
                       <td style={{ padding: "12px 20px", fontSize: "14px", color: "var(--text-color)" }}>{item.description}</td>
                       <td style={{ padding: "12px 20px", textAlign: "right", fontSize: "14px", color: "var(--text-color)" }}>{parseFloat(item.quantity).toFixed(2)}</td>
                       <td style={{ padding: "12px 20px", textAlign: "right", fontSize: "14px", color: "var(--text-color)" }}>{formatCurrency(item.unit_price, invoice.currency)}</td>
-                      <td style={{ padding: "12px 20px", textAlign: "right", fontSize: "14px", color: "var(--text-color)" }}>{item.tax_rate}%</td>
+                      {/* <td style={{ padding: "12px 20px", textAlign: "right", fontSize: "14px", color: "var(--text-color)" }}>{item.tax_rate}%</td> */}
                       <td style={{ padding: "12px 20px", textAlign: "right", fontSize: "14px", fontWeight: "500", color: "var(--text-color)" }}>{formatCurrency(item.total, invoice.currency)}</td>
                     </tr>
                   ))}
@@ -321,10 +321,11 @@ export default function InvoiceDetailsPage() {
               <span style={{ color: "var(--text-muted)" }}>Discount</span>
               <span style={{ color: "var(--danger-color)" }}>-{formatCurrency(invoice.discount_amount, invoice.currency)}</span>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px", fontSize: "14px" }}>
+            {/* Tax Total (Hidden for now as not GST registered)
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px", fontSize: "14px" }}>
               <span style={{ color: "var(--text-muted)" }}>Tax Total</span>
               <span>{formatCurrency(invoice.tax_total, invoice.currency)}</span>
-            </div>
+            </div> */}
             <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "16px", borderTop: "2px solid var(--border-color)", fontSize: "20px", fontWeight: "700", color: "var(--primary-color)" }}>
               <span>Grand Total</span>
               <span>{formatCurrency(invoice.grand_total, invoice.currency)}</span>

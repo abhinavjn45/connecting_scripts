@@ -247,7 +247,7 @@ export default function CreateInvoicePage() {
                   <th style={{ padding: "8px", textAlign: "left", fontSize: "13px", color: "var(--text-muted)" }}>Description</th>
                   <th style={{ padding: "8px", width: "100px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)" }}>Qty</th>
                   <th style={{ padding: "8px", width: "150px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)" }}>Price</th>
-                  <th style={{ padding: "8px", width: "120px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)" }}>Tax Rate (%)</th>
+                  {/* <th style={{ padding: "8px", width: "120px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)" }}>Tax Rate (%)</th> */}
                   <th style={{ padding: "8px", width: "150px", textAlign: "right", fontSize: "13px", color: "var(--text-muted)" }}>Total</th>
                   <th style={{ padding: "8px", width: "50px" }}></th>
                 </tr>
@@ -264,11 +264,8 @@ export default function CreateInvoicePage() {
                     <td style={{ padding: "8px" }}>
                       <input type="number" step="0.01" min="0" className="form-input" style={{ textAlign: "right" }} value={item.unit_price} onChange={e => handleItemChange(index, 'unit_price', e.target.value)} required />
                     </td>
-                    <td style={{ padding: "8px" }}>
-                      <input type="number" step="0.01" min="0" className="form-input" style={{ textAlign: "right" }} value={item.tax_rate} onChange={e => handleItemChange(index, 'tax_rate', e.target.value)} />
-                    </td>
-                    <td style={{ padding: "8px", textAlign: "right", fontSize: "14px", fontWeight: "500" }}>
-                      {((item.quantity || 0) * (item.unit_price || 0) * (1 + (item.tax_rate || 0)/100)).toFixed(2)}
+                    <td style={{ padding: "8px", textAlign: "right", verticalAlign: "middle" }}>
+                      {((item.quantity || 0) * (item.unit_price || 0)).toFixed(2)}
                     </td>
                     <td style={{ padding: "8px", textAlign: "center" }}>
                       <button type="button" onClick={() => removeItem(index)} style={{ background: "none", border: "none", color: "var(--danger-color)", cursor: items.length > 1 ? "pointer" : "not-allowed", opacity: items.length > 1 ? 1 : 0.5 }}>
@@ -312,10 +309,11 @@ export default function CreateInvoicePage() {
                 <input type="number" step="0.01" min="0" className="form-input" style={{ width: "80px", textAlign: "right", padding: "4px 8px" }} value={form.discount_amount} onChange={e => handleFormChange('discount_amount', e.target.value)} />
               </div>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px", fontSize: "14px" }}>
+            {/* Tax Total (Hidden for now as not GST registered)
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px", fontSize: "14px" }}>
               <span style={{ color: "var(--text-muted)" }}>Tax Total</span>
               <span>{getCurrencySymbol(form.currency)} {totals.taxTotal.toFixed(2)}</span>
-            </div>
+            </div> */}
             {totals.roundOff !== 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px", fontSize: "14px" }}>
                 <span style={{ color: "var(--text-muted)" }}>Round Off</span>

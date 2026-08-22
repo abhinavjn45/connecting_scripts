@@ -47,6 +47,7 @@ export default function SettingsPage() {
     invoice_reg_institute: "MSME",
     invoice_reg_label: "Udyam Registration Number",
     invoice_reg_number: "",
+    invoice_pan_number: "",
     invoice_logo_url: "",
     invoice_signature_url: "",
     invoice_default_notes: "",
@@ -463,19 +464,25 @@ export default function SettingsPage() {
                 </div>
 
                 <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Company Registration</h4>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
-                  <div className="form-group">
-                    <label className="form-label">Registration Institute</label>
-                    <input type="text" className="form-input" name="invoice_reg_institute" value={settings.invoice_reg_institute} onChange={handleChange} placeholder="e.g. MSME" />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Registration Label</label>
-                    <input type="text" className="form-input" name="invoice_reg_label" value={settings.invoice_reg_label} onChange={handleChange} placeholder="e.g. Udyam Registration Number" />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Registration Number</label>
-                    <input type="text" className="form-input" name="invoice_reg_number" value={settings.invoice_reg_number} onChange={handleChange} placeholder="e.g. UDYAM-XX-XX-XXXXXXX" />
-                  </div>
+                <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                    <div className="form-group">
+                      <label className="form-label">Registration Institute</label>
+                      <input type="text" className="form-input" name="invoice_reg_institute" value={settings.invoice_reg_institute} onChange={handleChange} placeholder="e.g. MSME, GST" />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Registration Label (e.g. GSTIN)</label>
+                      <input type="text" className="form-input" name="invoice_reg_label" value={settings.invoice_reg_label} onChange={handleChange} />
+                    </div>
+                </div>
+                <div className="grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+                    <div className="form-group">
+                      <label className="form-label">Registration Number</label>
+                      <input type="text" className="form-input" name="invoice_reg_number" value={settings.invoice_reg_number} onChange={handleChange} placeholder="e.g. UDYAM-XX-XX-XXXXXXX" />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">PAN Number</label>
+                      <input type="text" className="form-input" name="invoice_pan_number" value={settings.invoice_pan_number} onChange={handleChange} placeholder="e.g. ABCDE1234F" style={{ textTransform: 'uppercase' }} />
+                    </div>
                 </div>
 
                 <h4 style={{ margin: "24px 0 16px", fontSize: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Invoice Branding</h4>
