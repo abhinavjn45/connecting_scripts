@@ -491,9 +491,9 @@ router.get('/:id/pdf', verifyToken, requirePermission('invoices', 'read'), async
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     if (req.query.download === 'true') {
-      res.setHeader('Content-Disposition', `attachment; filename=invoice-${invoice.invoice_number}.pdf`);
+      res.setHeader('Content-Disposition', `attachment; filename=${invoice.invoice_number}.pdf`);
     } else {
-      res.setHeader('Content-Disposition', `inline; filename=invoice-${invoice.invoice_number}.pdf`);
+      res.setHeader('Content-Disposition', `inline; filename=${invoice.invoice_number}.pdf`);
     }
     res.send(pdfBuffer);
   } catch (error) {

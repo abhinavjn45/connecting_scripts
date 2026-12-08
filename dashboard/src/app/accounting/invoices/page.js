@@ -159,7 +159,7 @@ export default function InvoicesPage() {
     return map[status] || "secondary";
   };
 
-  const handleDownload = (id) => {
+  const handleDownload = (id, invoiceNumber) => {
     const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/invoices/${id}/pdf?download=true`;
     // We need to fetch with credentials to pass the cookie, then create an object URL to download
     fetch(url, { credentials: "include" })
@@ -168,7 +168,7 @@ export default function InvoicesPage() {
         const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = blobUrl;
-        a.download = `Invoice-${id}.pdf`;
+        a.download = `${invoiceNumber}.pdf`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -288,7 +288,7 @@ export default function InvoicesPage() {
                               <button type="button" onClick={() => handlePrint(inv.id)} className="btn btn-secondary" style={{ padding: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center" }} title="Print Invoice">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
                               </button>
-                              <button type="button" onClick={() => handleDownload(inv.id)} className="btn btn-secondary" style={{ padding: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center" }} title="Download PDF">
+                              <button type="button" onClick={() => handleDownload(inv.id, inv.invoice_number)} className="btn btn-secondary" style={{ padding: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center" }} title="Download PDF">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                               </button>
                             </>
